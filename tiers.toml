@@ -1,0 +1,546 @@
+# Curated verdicts per PR (seeded from the 2026-12-05 survey). tier: ready | core | stretch | skip
+
+[pr.997]
+tier = "core"
+group = "Docs & help"
+note = "`:help` with built-in docs. the-mikedavis wanted it before a release."
+
+[pr.1570]
+tier = "stretch"
+group = "Editing"
+note = "Changes the meaning of counts on word motions."
+
+[pr.2869]
+tier = "skip"
+group = "UI & layout"
+note = "Older icon PR, superseded by #12369."
+
+[pr.3958]
+tier = "ready"
+group = "Extensibility"
+note = "Labels for custom key menus. Clean, reviewed early by maintainers."
+
+[pr.4545]
+tier = "skip"
+group = "Editing"
+note = "Move lines; the-mikedavis 'strongly against' this version."
+
+[pr.4649]
+tier = "skip"
+group = "Terminal"
+note = "Older terminal MVP (2022); superseded by #14664."
+
+[pr.5204]
+tier = "core"
+group = "LSP"
+note = "Path remapping for LSPs in containers."
+
+[pr.5702]
+tier = "skip"
+group = "Pickers & search"
+note = "Highlight all matches; rejected design (synchronous regex on each key)."
+
+[pr.5768]
+tier = "stretch"
+group = "UI & layout"
+note = "File explorer v3. Locked, changes requested by 3 maintainers, who prefer it as a plugin."
+
+[pr.5911]
+tier = "skip"
+group = "Editing"
+note = "Duplicate of #13167."
+
+[pr.6251]
+tier = "skip"
+group = "Editing"
+note = "Duplicate of #16364."
+
+[pr.6436]
+tier = "core"
+group = "LSP"
+note = "Cancellable 'waiting' UI for goto definition/references. APPROVED by pascalkuthe, conflicts in 6 files."
+
+[pr.6923]
+tier = "skip"
+group = "Pickers & search"
+note = "Approved but superseded by newer #12484."
+
+[pr.7109]
+tier = "core"
+group = "UI & layout"
+note = "Vim-style tab pages (layouts). archseer: 'not saying no'."
+
+[pr.7215]
+tier = "core"
+group = "UI & layout"
+note = "Render trailing whitespace. Open review comments from pascalkuthe."
+
+[pr.7948]
+tier = "skip"
+group = "Editing"
+note = "Duplicate of #13167."
+
+[pr.7988]
+tier = "ready"
+group = "UI & layout"
+note = "Different background for inactive splits. 5 lines, APPROVED by the-mikedavis."
+
+[pr.8354]
+tier = "skip"
+group = "Editing"
+note = "Command history picker; the-mikedavis: covered by register history."
+
+[pr.8546]
+tier = "skip"
+group = "UI & layout"
+note = "Duplicate of #14559 (older, stale review)."
+
+[pr.8607]
+tier = "stretch"
+group = "Platform"
+note = "Web/wasm port. 43 conflicting files; archseer asked for it to be split."
+
+[pr.8638]
+tier = "stretch"
+group = "Platform"
+note = "Feature gates for wasm (first part of #8607)."
+
+[pr.8675]
+tier = "core"
+group = "Extensibility"
+note = "Steel Scheme plugin system. archseer (Jul 2025): 'looking really close'. Clean vs master; merge first."
+
+[pr.9215]
+tier = "skip"
+group = "Editing"
+note = "Duplicate of #16364."
+
+[pr.9318]
+tier = "stretch"
+group = "Extensibility"
+note = "New config system prototype (pascalkuthe). Draft, 16 conflicting files."
+
+[pr.9360]
+tier = "stretch"
+group = "LSP"
+note = "Semantic tokens. Draft from 2024, 31 conflicting files."
+
+[pr.9838]
+tier = "core"
+group = "UI & layout"
+note = "Zoom a split and max-width centred view."
+
+[pr.9843]
+tier = "ready"
+group = "Editing"
+note = "Indentation-level text object. Clean."
+
+[pr.9875]
+tier = "core"
+group = "LSP"
+note = "Code action picker."
+
+[pr.9951]
+tier = "core"
+group = "Git & VCS"
+note = "Diff source autodetection (base for #12022). Clean."
+
+[pr.10576]
+tier = "ready"
+group = "Editing"
+note = "same_line and anchored movements. Clean."
+
+[pr.10604]
+tier = "stretch"
+group = "Editing"
+note = "Register history picker. the-mikedavis requested changes."
+
+[pr.10913]
+tier = "ready"
+group = "LSP"
+note = "Go to next workspace diagnostic. Clean."
+
+[pr.11234]
+tier = "skip"
+group = "Editing"
+note = "Duplicate of #13167."
+
+[pr.11374]
+tier = "core"
+group = "Editor core"
+note = "Neovim-style backup files; maintainer kirawi reviving it."
+
+[pr.11497]
+tier = "core"
+group = "UI & layout"
+note = "Rounded popup borders option."
+
+[pr.11695]
+tier = "stretch"
+group = "Editing"
+note = "Match next/previous pair. pascalkuthe wants tree-sitter-based."
+
+[pr.11700]
+tier = "stretch"
+group = "Pickers & search"
+note = "Match count in the statusline. archseer requested changes (performance)."
+
+[pr.11738]
+tier = "skip"
+group = "Writing"
+note = "Superseded: master already reimplemented :reflow."
+
+[pr.11790]
+tier = "core"
+group = "Bufferline"
+note = "Move buffers left/right in the bufferline."
+
+[pr.12022]
+tier = "core"
+group = "Git & VCS"
+note = "Jujutsu diff provider. Draft but clean and kept current."
+
+[pr.12160]
+tier = "stretch"
+group = "Editing"
+note = "Neovim-style word boundaries (behaviour change)."
+
+[pr.12173]
+tier = "core"
+group = "Bufferline"
+note = "Click a buffer in the bufferline."
+
+[pr.12320]
+tier = "core"
+group = "Extensibility"
+note = "User-defined typable commands in config. Small conflicts (commands.rs, config.rs)."
+
+[pr.12369]
+tier = "core"
+group = "UI & layout"
+note = "Icons (nerd fonts) in pickers, statusline and gutter. Newer than #2869."
+
+[pr.12484]
+tier = "core"
+group = "Pickers & search"
+note = "require_git option for the file picker."
+
+[pr.12884]
+tier = "core"
+group = "Editing"
+note = "Repeat motions in both directions."
+
+[pr.13133]
+tier = "core"
+group = "Git & VCS"
+note = "Inline git blame via gix-blame. Highest-demand VCS PR; 'just needs review time'."
+
+[pr.13167]
+tier = "core"
+group = "Editing"
+note = "`:reload!` / `:reload-all!` (newest of 4 duplicates)."
+
+[pr.13468]
+tier = "stretch"
+group = "Editor core"
+note = "Multi-client editor split. pascalkuthe: 'not the direction I want'."
+
+[pr.13492]
+tier = "skip"
+group = "UI & layout"
+note = "Breadcrumbs as a command; superseded by #15573 (also redone as a Steel plugin)."
+
+[pr.13565]
+tier = "core"
+group = "Bufferline"
+note = "Shortest unique paths in the bufferline."
+
+[pr.13568]
+tier = "core"
+group = "Editor core"
+note = "Reopen closed buffers."
+
+[pr.13649]
+tier = "core"
+group = "Editor core"
+note = "Marks."
+
+[pr.13796]
+tier = "skip"
+group = "Extensibility"
+note = "Overlaps with #13896 socket control. Pick one."
+
+[pr.13833]
+tier = "ready"
+group = "Editing"
+note = "Toggle moving all selections vs primary. Clean."
+
+[pr.13896]
+tier = "stretch"
+group = "Extensibility"
+note = "Control Helix over a socket (opt-in). Useful for scripting and outside tools."
+
+[pr.14004]
+tier = "core"
+group = "Editing"
+note = "Indentation scope commands (overlaps #9843)."
+
+[pr.14072]
+tier = "core"
+group = "Bufferline"
+note = "Bufferline scrolls to the active buffer."
+
+[pr.14118]
+tier = "core"
+group = "UI & layout"
+note = "Rainbow indentation guides. One-file conflict."
+
+[pr.14121]
+tier = "core"
+group = "Editing"
+note = "Move lines up and down. the-mikedavis open to it if clean (rejected #4545)."
+
+[pr.14424]
+tier = "core"
+group = "Writing"
+note = "Auto-pairs with multi-character strings (e.g. ** for markdown)."
+
+[pr.14496]
+tier = "core"
+group = "Editor core"
+note = "Several commands on one command line."
+
+[pr.14538]
+tier = "core"
+group = "Git & VCS"
+note = "Diff gutter in the picker preview."
+
+[pr.14539]
+tier = "core"
+group = "Git & VCS"
+note = "Show renames in the diff gutter."
+
+[pr.14544]
+tier = "core"
+group = "Editor core"
+note = "File watching (reload on outside change). archseer moved filesentry into the helix org; strongest maintainer buy-in."
+
+[pr.14559]
+tier = "core"
+group = "UI & layout"
+note = "Window resizing; second revival of #2704, answers the review on #8546."
+
+[pr.14664]
+tier = "stretch"
+group = "Terminal"
+note = "Embedded terminal (WIP). the-mikedavis: no review bandwidth, not attached to the feature."
+
+[pr.14844]
+tier = "core"
+group = "Editing"
+note = "Flash/leap-style find char."
+
+[pr.14876]
+tier = "stretch"
+group = "LSP"
+note = "Inline (AI-style) completions. archseer requested a rendering redesign."
+
+[pr.14951]
+tier = "core"
+group = "Rendering"
+note = "Native terminal cursor rendering (overlaps #16163)."
+
+[pr.15011]
+tier = "core"
+group = "Editing"
+note = "expand_selection_around."
+
+[pr.15070]
+tier = "stretch"
+group = "Editor core"
+note = "Project config from .config/helix (interacts with workspace trust)."
+
+[pr.15173]
+tier = "stretch"
+group = "UI & layout"
+note = "Welcome screen."
+
+[pr.15188]
+tier = "ready"
+group = "LSP"
+note = "enable-diagnostics option; archseer: 'looks right'."
+
+[pr.15214]
+tier = "stretch"
+group = "UI & layout"
+note = "Theme switches with mode."
+
+[pr.15220]
+tier = "skip"
+group = "UI & layout"
+note = "Editable directory buffer (oil.nvim-style). the-mikedavis: should be a plugin."
+
+[pr.15243]
+tier = "core"
+group = "Pickers & search"
+note = "Configurable picker layout."
+
+[pr.15266]
+tier = "core"
+group = "Editor core"
+note = "History search in prompts."
+
+[pr.15285]
+tier = "core"
+group = "Pickers & search"
+note = "Fuzzy global search. Both maintainer review points addressed."
+
+[pr.15302]
+tier = "core"
+group = "Pickers & search"
+note = "Preselect the current file in the file picker."
+
+[pr.15309]
+tier = "core"
+group = "Editor core"
+note = "Remember cursor position across sessions. Clean vs master."
+
+[pr.15325]
+tier = "ready"
+group = "UI & layout"
+note = "Set the terminal window title. Clean, the-mikedavis positive (wants a debounce)."
+
+[pr.15573]
+tier = "core"
+group = "UI & layout"
+note = "Breadcrumb bar (tree-sitter symbol path). Clean vs master, active Nov 2026."
+
+[pr.15580]
+tier = "stretch"
+group = "Platform"
+note = "i18n with Chinese translations."
+
+[pr.15599]
+tier = "ready"
+group = "Rendering"
+note = "Correct grapheme width calculation (CJK, emoji). Clean."
+
+[pr.15631]
+tier = "stretch"
+group = "Git & VCS"
+note = "Two-file diff viewer; archseer gave detailed design notes (Apr 2026)."
+
+[pr.15775]
+tier = "ready"
+group = "Editing"
+note = "undo_selection / redo_selection. Clean, high demand."
+
+[pr.15791]
+tier = "stretch"
+group = "Git & VCS"
+note = "Merge-conflict resolution mode (smerge-style). Draft, 3k lines, clean vs master."
+
+[pr.15814]
+tier = "core"
+group = "Git & VCS"
+note = "Git branch picker (shells out to git)."
+
+[pr.15816]
+tier = "skip"
+group = "Git & VCS"
+note = "Duplicate blame that shells out to git; prefer #13133."
+
+[pr.15854]
+tier = "core"
+group = "Pickers & search"
+note = "Scroll the picker preview."
+
+[pr.15907]
+tier = "core"
+group = "Writing"
+note = "`:trim` trailing whitespace. Conflicts in Cargo.toml only."
+
+[pr.15910]
+tier = "stretch"
+group = "Writing"
+note = "Native spellchecking. Draft; maintainers engaged but don't want to vendor dictionaries."
+
+[pr.15938]
+tier = "skip"
+group = "Git & VCS"
+note = "Overlaps #16252."
+
+[pr.15952]
+tier = "core"
+group = "Extensibility"
+note = "Rename commands in config. Conflicts only with #3958."
+
+[pr.16059]
+tier = "core"
+group = "Editing"
+note = "Overtype (replace) mode in insert."
+
+[pr.16107]
+tier = "ready"
+group = "Editor core"
+note = "`:sudo-write`. Clean."
+
+[pr.16147]
+tier = "ready"
+group = "Pickers & search"
+note = "Open a path typed into the file picker. Clean."
+
+[pr.16163]
+tier = "core"
+group = "Rendering"
+note = "Real terminal block cursor."
+
+[pr.16181]
+tier = "ready"
+group = "LSP"
+note = "Prefer language-server formatting. Clean."
+
+[pr.16182]
+tier = "ready"
+group = "Writing"
+note = "Render markdown tables in hover/docs without wrapping. Clean."
+
+[pr.16225]
+tier = "stretch"
+group = "Editing"
+note = "Configurable word characters. Draft."
+
+[pr.16226]
+tier = "core"
+group = "Bufferline"
+note = "More bufferline improvements (overlaps the four above)."
+
+[pr.16252]
+tier = "core"
+group = "Git & VCS"
+note = "editor.diff-base: diff gutter against another revision."
+
+[pr.16364]
+tier = "ready"
+group = "Editing"
+note = "clear_jumplist. 16 lines, clean (newest of 3 duplicates)."
+
+[pr.16373]
+tier = "stretch"
+group = "Writing"
+note = "Optional hard wrap while typing. 'For discussion'."
+
+[pr.16382]
+tier = "stretch"
+group = "UI & layout"
+note = "Multi-column 'follow mode' workspace. Clean, unreviewed."
+
+[pr.16390]
+tier = "core"
+group = "Editing"
+note = "Blocking shell mode."
+
+[pr.16453]
+tier = "core"
+group = "UI & layout"
+note = "Code folding. Only conflicts in the integration-test list."
