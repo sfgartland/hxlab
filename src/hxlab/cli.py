@@ -14,6 +14,9 @@ def register(name: str, help: str) -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     from hxlab import commands  # noqa: F401  registers subcommands
 
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)  # progress shows up in logs as it happens
+
     args = _parser.parse_args(argv)
     if not getattr(args, "func", None):
         _parser.print_help()

@@ -8,15 +8,45 @@ from hxlab.stack import StackResult
 ROOT = state.ROOT
 
 
+def load_forks():
+    from hxlab import forks
+
+    return forks.load_forks(ROOT / "forks.toml", paths.config_dir() / "forks.toml")
+
+
 def load_channels() -> dict[str, channels.Channel]:
-    return channels.load_channels(ROOT / "channels.toml", paths.config_dir() / "channels.toml")
+    chans = channels.load_channels(ROOT / "channels.toml", paths.config_dir() / "channels.toml")
+    for name, f in load_forks().items():
+        if "channel" in f.mode and f"fork-{name}" not in chans:
+            chans[f"fork-{name}"] = channels.Channel(name=f"fork-{name}", parent=None, base=f"fork:{name}")
+    return chans
+
+
+def _approved_table(table: str) -> dict:
+    p = paths.config_dir() / "approved.toml"
+    return tomllib.loads(p.read_text()).get(table, {}) if p.exists() else {}
 
 
 def approved() -> dict[int, str]:
-    p = paths.config_dir() / "approved.toml"
-    if not p.exists():
-        return {}
-    return {int(k): v for k, v in tomllib.loads(p.read_text()).get("pr", {}).items()}
+    return {int(k): v for k, v in _approved_table("pr").items()}
+
+
+def approved_forks() -> dict[str, str]:
+    return dict(_approved_table("fork"))
+
+
+def fork_root(name: str, synced: dict[str, str], approved: dict[str, str]) -> str:
+    """The commit a fork channel builds: the approved head, only while it is still the fork's head."""
+    from hxlab.cli import UserError
+
+    head = synced.get(name)
+    if not head:
+        raise UserError(f"fork {name!r} is not synced (check forks.toml and run `hxlab sync`)")
+    if name not in approved:
+        raise UserError(f"fork {name!r} is unreviewed code: run `hxlab approve fork:{name}` first")
+    if approved[name] != head:
+        raise UserError(f"fork {name!r} has new commits since you approved it: run `hxlab approve fork:{name}` again")
+    return head
 
 
 def cargo_check(repo) -> stack.Check:
@@ -131,7 +161,9 @@ def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fres
     clean, ok = set(sync["clean"]), approved()
     from hxlab import locks
 
-    sandbox.ALLOWED_GIT = locks.allowed(repo, sync["master"], ok)
+    fork_ok = approved_forks()
+    sandbox.ALLOWED_GIT = locks.allowed(repo, sync["master"], {**{str(k): v for k, v in ok.items()},
+                                                               **{f"fork:{k}": v for k, v in fork_ok.items()}})
     check = check or cargo_check(repo)
     resolver = None
     if use_agent:
@@ -144,7 +176,10 @@ def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fres
     ancestors: list[tuple[str, StackResult]] = []
     for ch in lin:
         if ch.parent is None:
-            head = latest_release(repo) if ch.base == "release" else sync["master"]
+            if ch.base.startswith("fork:"):
+                head = fork_root(ch.base[5:], sync.get("forks", {}), fork_ok)
+            else:
+                head = latest_release(repo) if ch.base == "release" else sync["master"]
             res = StackResult(base=head, head=head)
             continue
         prs = channels.select(ch, triaged, ok, clean, taken)

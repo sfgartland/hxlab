@@ -55,9 +55,16 @@ def sync(reference: Path | None, fetch=None) -> dict:
     triaged = triage.triage([p for p in prs if p["number"] in have], diffs, triage.load_tiers(tiers_path()))
     for n, t in triaged.items():
         t["sha"] = heads[n]
+    from hxlab import pipeline
+
+    fork_heads = {}
+    for name, f in pipeline.load_forks().items():
+        sha = r.fetch_fork(name, f.url, f.branch)
+        if sha:
+            fork_heads[name] = sha
     save("prs.json", prs)
     save("triage.json", {str(k): v for k, v in triaged.items()})
-    save("sync.json", {"master": master, "clean": sorted(clean), "stale": sorted(stale),
+    save("sync.json", {"master": master, "clean": sorted(clean), "stale": sorted(stale), "forks": fork_heads,
                        "missing": sorted({p["number"] for p in prs} - have)})
     return {"master": master, "prs": len(prs), "fetched": len(have), "clean": len(clean), "stale": len(stale)}
 

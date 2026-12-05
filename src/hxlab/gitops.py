@@ -73,6 +73,11 @@ class Repo:
         have = {n for n in nums if self.rev(f"refs/hxlab/pr/{n}")}
         return have, stale & have
 
+    def fetch_fork(self, name: str, url: str, branch: str) -> str | None:
+        """Fetch a fork's branch to refs/hxlab/fork/<name>; None if it can't be fetched."""
+        r = self.git("fetch", "--quiet", "--no-tags", url, f"+refs/heads/{branch}:refs/hxlab/fork/{name}", check=False)
+        return self.rev(f"refs/hxlab/fork/{name}") if r.returncode == 0 else None
+
     def rev(self, ref: str) -> str | None:
         r = self.git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False)
         return r.stdout.strip() or None

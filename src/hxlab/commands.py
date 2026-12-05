@@ -254,7 +254,38 @@ def _approve(args):
     master = (state.load("sync.json") or {}).get("master")
     approved = pipeline.approved()
     master_git = locks.git_sources(state.repo().git("show", f"{master}:Cargo.lock", check=False).stdout) if master else set()
-    for n in args.pr:
+    forks_ok = pipeline.approved_forks()
+    fork_heads = (state.load("sync.json") or {}).get("forks", {})
+    numbers = []
+    for item in args.pr:
+        if item.startswith("fork:"):
+            name = item[5:]
+            head = fork_heads.get(name)
+            if not head:
+                raise UserError(f"fork {name!r} is not synced (see forks.toml, then `hxlab sync`)")
+            repo = state.repo()
+            base = repo.git("merge-base", master, head, check=False).stdout.strip()
+            ahead = repo.git("rev-list", "--count", f"{base}..{head}", check=False).stdout.strip()
+            files = repo.git("diff", "--name-only", f"{base}...{head}", check=False).stdout.split()
+            from hxlab import triage as _tr
+            sens = [f for f in files if _tr.is_sensitive_path(f)]
+            lock = repo.git("show", f"{head}:Cargo.lock", check=False).stdout
+            print(f"\nfork {name} at {head[:9]}: {ahead} commits ahead of its base, {len(files)} files changed")
+            if sens:
+                print("  build/dependency files changed: " + ", ".join(sens[:20]))
+            new_git = sorted(locks.git_sources(lock) - master_git)
+            if new_git:
+                print("  git dependencies: " + ", ".join(new_git))
+            if not args.yes and input(f"Approve fork {name} at {head[:9]}? [y/N] ").strip().lower() != "y":
+                print("not approved")
+                continue
+            forks_ok[name] = head
+            print(f"approved fork {name} at {head[:9]}")
+        elif item.isdigit():
+            numbers.append(int(item))
+        else:
+            raise UserError(f"{item!r}: give a PR number or fork:<name>")
+    for n in numbers:
         t = triaged.get(n)
         if not t:
             raise UserError(f"#{n} is not a synced open PR")
@@ -279,13 +310,14 @@ def _approve(args):
             continue
         approved[n] = t["sha"]
         print(f"approved #{n} at {t['sha'][:9]}")
-    body = "# PRs approved for channels, pinned to the reviewed head commit.\n[pr]\n" + "".join(
+    body = "# PRs and forks approved for channels, pinned to the reviewed head commit.\n[pr]\n" + "".join(
         f'{n} = "{sha}"\n' for n, sha in sorted(approved.items()))
+    body += "\n[fork]\n" + "".join(f'{k} = "{v}"\n' for k, v in sorted(forks_ok.items()))
     (paths.config_dir() / "approved.toml").write_text(body)
 
 
 p = register("approve", "Review sensitive PRs' build/dependency changes and pin them for channels.")
-p.add_argument("pr", type=int, nargs="+")
+p.add_argument("pr", nargs="+", help="PR numbers and/or fork:<name>")
 p.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
 p.set_defaults(func=_approve)
 

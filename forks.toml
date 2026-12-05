@@ -1,0 +1,27 @@
+# Forks hxlab follows. mode: "channel" builds the fork as its own channel (fork-<name>);
+# "split" turns it into feature units that behave like PRs (`hxlab split <name>`).
+# Every fork needs `hxlab approve fork:<name>` (pins its head) before it is used.
+
+[fork.evil]
+url = "https://github.com/usagi-flow/evil-helix"
+branch = "main"
+mode = ["channel"]
+about = "Vim keybindings and better defaults (soft fork)"
+
+[fork.gj1118]
+url = "https://github.com/gj1118/helix"
+branch = "master"
+mode = ["channel", "split"]
+about = "Interface polish: explorer, noice-style cmdline and notifications, smooth scrolling, scrollbar"
+
+[fork.driver]
+url = "https://github.com/the-mikedavis/helix"
+branch = "driver"
+mode = ["channel", "split"]
+about = "A Helix maintainer's daily-driver branch"
+
+[fork.unstable]
+url = "https://github.com/Helix-Unstable/helix-unstable"
+branch = "unstable"
+mode = ["channel", "split"]
+about = "Hand-picked stale PRs"
