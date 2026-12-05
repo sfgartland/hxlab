@@ -1,8 +1,9 @@
 """Subcommand registrations."""
+import json
 from pathlib import Path
 
 from hxlab import state
-from hxlab.cli import register
+from hxlab.cli import UserError, register
 
 
 def _sync(args):
@@ -52,3 +53,217 @@ def _sandbox_check(args):
 
 p = register("sandbox-check", "Run cargo check on the current directory inside the sandbox.")
 p.set_defaults(func=_sandbox_check)
+
+
+def _build_channel(name: str, use_agent: bool, fresh: bool = False):
+    from hxlab import build, pipeline
+
+    res, lin = pipeline.stack_channel(name, use_agent=use_agent, fresh=fresh)
+    titles = {p["number"]: p["title"] for p in state.load("prs.json", [])}
+    d = build.build(name, res, lin[-1].parent, titles)
+    print(f"{name}: installed {d.name} ({len(res.merged)} PRs, {len(res.dropped)} dropped)")
+
+
+def _build(args):
+    from hxlab import build
+
+    try:
+        _build_channel(args.channel, not args.no_agent, args.fresh)
+    except build.BuildError as e:
+        raise UserError(str(e))
+
+
+p = register("build", "Stack (if needed) and build a channel; keeps the last 3 builds.")
+p.add_argument("channel")
+p.add_argument("--no-agent", action="store_true")
+p.add_argument("--fresh", action="store_true")
+p.set_defaults(func=_build)
+
+
+def _up(args):
+    from hxlab import build
+
+    if not args.no_sync:
+        _sync(args)
+    failed = []
+    for ch in args.channels:
+        try:
+            _build_channel(ch, not args.no_agent)
+        except (build.BuildError, Exception) as e:  # one channel failing must not stop the others
+            print(f"{ch}: failed: {e}")
+            failed.append(ch)
+    return 1 if failed else 0
+
+
+p = register("up", "Sync, then stack and build the given channels (default: fixes next).")
+p.add_argument("channels", nargs="*", default=["fixes", "next"])
+p.add_argument("--no-sync", action="store_true")
+p.add_argument("--no-agent", action="store_true")
+p.add_argument("--reference", help="local Helix checkout to borrow git objects from on first sync")
+p.set_defaults(func=_up)
+
+
+def _list(args):
+    import json
+
+    from hxlab import switch
+
+    cur = switch.current()
+    for ch in switch.channels_with_builds():
+        for b in switch.builds(ch):
+            m = json.loads((b / "manifest.json").read_text())
+            mark = "*" if b == cur else " "
+            print(f"{mark} {ch:10} {b.name}  {len(m['prs']):4} PRs  {len(m['dropped']):4} dropped")
+    if cur is None:
+        print("(no active build; `hxlab use <channel>`)")
+
+
+p = register("list", "List installed builds; * marks the active one.")
+p.set_defaults(func=_list)
+
+
+def _use(args):
+    from hxlab import switch
+
+    b = switch.use(args.spec, force=args.force)
+    print(f"now using {b.parent.name}@{b.name}; run it with {switch.write_shim()}")
+
+
+p = register("use", "Make a channel build the active `hx` (channel or channel@build).")
+p.add_argument("spec")
+p.add_argument("--force", action="store_true", help="switch even if the build rejects your config")
+p.set_defaults(func=_use)
+
+
+def _run(args):
+    from hxlab import switch
+
+    return switch.run(args.spec, args.args)
+
+
+p = register("run", "Run a channel build once without switching: hxlab run next -- file.md")
+p.add_argument("spec")
+p.add_argument("args", nargs="*")
+p.set_defaults(func=_run)
+
+
+def _grammars(args):
+    from hxlab import build
+
+    print(f"linked {build.seed_grammars(Path(args.source).expanduser())} grammars")
+
+
+p = register("grammars", "Share compiled grammars from an existing Helix runtime (hard links).")
+p.add_argument("source", help="e.g. ~/programing_linux/helix/runtime/grammars")
+p.set_defaults(func=_grammars)
+
+
+def _log(args):
+    import datetime
+    import time
+
+    from hxlab import logs
+
+    since = int(time.time()) - args.days * 86400 if args.days else None
+    for e in logs.events(since):
+        if args.channel and e.get("ch") != args.channel:
+            continue
+        when = datetime.datetime.fromtimestamp(e.get("t", 0)).strftime("%Y-%m-%d %H:%M")
+        detail = {k: v for k, v in e.items() if k not in ("t", "ev", "ch", "b", "pid", "bt")}
+        print(f"{when} {e.get('ch', ''):8} {e.get('ev', ''):8} {json.dumps(detail)[:160]}")
+    if logs.skipped_lines():
+        print(f"({logs.skipped_lines()} damaged lines skipped)")
+
+
+p = register("log", "Show everything the probe and hxlab recorded locally.")
+p.add_argument("--channel")
+p.add_argument("--days", type=int, default=0, help="only the last N days")
+p.set_defaults(func=_log)
+
+
+def _feedback(args):
+    from hxlab import logs
+
+    e = logs.feedback(" ".join(args.text))
+    print(f"noted for {e['ch'] or 'no active build'}{'@' + e['b'] if e['b'] else ''}")
+
+
+p = register("feedback", "Record a note about the active build (from Helix: :sh hxlab feedback ...).")
+p.add_argument("text", nargs="+")
+p.set_defaults(func=_feedback)
+
+
+def _report(args):
+    from hxlab import logs, report
+
+    triaged = state.triaged()
+    s = report.summary(list(logs.events()), report.load_manifests(),
+                       {n: t.get("commands", []) for n, t in triaged.items()})
+    print("Channels:")
+    for ch, c in sorted(s["channels"].items()):
+        print(f"  {ch or '?':10} sessions {c['sessions']:4}  crashes {c['crashes']:3}  abnormal exits {c['abnormal_exits']:3}")
+        for note in c["feedback"][-5:]:
+            print(f"      feedback: {note}")
+    used = {n: p for n, p in s["prs"].items() if p["commands"] or p["crash_sessions"]}
+    print(f"PRs with recorded use or crashes ({len(used)} of {len(s['prs'])} in builds):")
+    for n, p in sorted(used.items(), key=lambda kv: -sum(kv[1]["commands"].values())):
+        title = triaged.get(n, {}).get("title", "")[:50]
+        print(f"  #{n:<6} {title:50} uses {sum(p['commands'].values()):4}  crash sessions {p['crash_sessions']}/{p['sessions']}")
+
+
+p = register("report", "Per channel: sessions, crashes, feedback. Per PR: its commands' use and crashes.")
+p.set_defaults(func=_report)
+
+
+def _whatsnew(args):
+    from hxlab import report, switch
+
+    found = switch.builds(args.channel)
+    if len(found) < 2:
+        raise UserError(f"{args.channel} needs two builds to compare (has {len(found)})")
+    old, new = (json.loads((b / "manifest.json").read_text()) for b in found[-2:])
+    w = report.whatsnew(old, new)
+    print(f"{args.channel}: {found[-2].name} -> {found[-1].name}")
+    for label in ("added", "updated", "removed"):
+        for p in w[label]:
+            print(f"  {label:8} #{p['n']:<6} {p.get('title', '')[:70]}")
+
+
+p = register("whatsnew", "What changed between a channel's two newest builds.")
+p.add_argument("channel")
+p.set_defaults(func=_whatsnew)
+
+
+def _approve(args):
+    import re
+
+    from hxlab import paths, pipeline
+
+    t = state.triaged().get(args.pr)
+    if not t:
+        raise UserError(f"#{args.pr} is not a synced open PR")
+    diff = (paths.data_dir() / "diffs" / f"{args.pr}.diff").read_text()
+    print(f"#{args.pr} {t['title']}\nhead {t['sha']}\n")
+    blocks = re.split(r"(?=^diff --git )", diff, flags=re.M)
+    for b in blocks:
+        if re.match(r"diff --git a/\S*(Cargo\.toml|build\.rs|rust-toolchain\.toml) ", b):
+            print(b)
+    risky = [l for l in diff.splitlines() if re.match(r"^\+.*(std::process|Command::new|TcpStream|UnixListener|sudo)", l)]
+    if risky:
+        print("Lines that run processes, open sockets or use sudo:")
+        print("\n".join(risky[:60]))
+    if not args.yes and input(f"\nApprove #{args.pr} at {t['sha'][:9]}? [y/N] ").strip().lower() != "y":
+        print("not approved")
+        return 1
+    approved = pipeline.approved()
+    approved[args.pr] = t["sha"]
+    body = "# PRs approved for channels, pinned to the reviewed head commit.\n[pr]\n" + "".join(
+        f'{n} = "{sha}"\n' for n, sha in sorted(approved.items()))
+    (paths.config_dir() / "approved.toml").write_text(body)
+    print(f"approved #{args.pr} at {t['sha'][:9]}")
+
+
+p = register("approve", "Review a sensitive PR's build/dependency changes and pin it for channels.")
+p.add_argument("pr", type=int)
+p.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
+p.set_defaults(func=_approve)
