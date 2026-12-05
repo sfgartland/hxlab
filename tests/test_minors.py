@@ -157,3 +157,9 @@ def test_build_falls_back_to_no_probe_when_the_probe_breaks_compilation(upstream
     compile_ = lambda wt: (not (wt / "probe.rs").exists(), "probe error")
     ok, probed, err = build.compile_with_fallback(r, wt, head, compile_, log=lambda m: None)
     assert ok and not probed
+
+
+def test_retries_merge_after_the_channels_own_selection():
+    from hxlab import pipeline
+    tr = {1: {"kind": "code-fix", "maturity": 0, "demand": 0}, 2: {"kind": "code-feature", "maturity": 9, "demand": 0}}
+    assert pipeline.order_with_retries([2], [1], tr) == [2, 1]

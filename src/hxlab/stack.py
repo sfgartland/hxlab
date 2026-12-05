@@ -89,6 +89,8 @@ def _merge_with_resolution(repo, head, n, sha, policy, resolver):
             if cap == 0 or resolver is None:
                 return None, "conflict: " + ", ".join(marked)
             if not resolver(wt, n, "conflict", marked, cap):
+                if getattr(resolver, "state", {}).get("exhausted"):
+                    return None, f"conflict: agent call limit reached ({', '.join(marked)})"
                 return None, "conflict: agent could not resolve " + ", ".join(marked)
         repo.git("add", "-A", cwd=wt)
         repo.git("commit", "-q", "--no-edit", "-m", f"merge #{n}", cwd=wt)

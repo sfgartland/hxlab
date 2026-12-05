@@ -45,7 +45,7 @@ p = register("stack", "Stack a channel's PRs (and its parents') and check that t
 p.add_argument("channel")
 p.add_argument("--no-agent", action="store_true", help="never call the resolver agent (drop instead)")
 p.add_argument("--fresh", action="store_true", help="restack this channel even if nothing changed")
-p.add_argument("--agent-limit", type=int, default=20, help="max resolver-agent calls this run (default 20)")
+p.add_argument("--agent-limit", type=int, default=60, help="max resolver-agent calls per channel (default 60)")
 p.set_defaults(func=lambda a: _locked(_stack, a))
 
 
@@ -64,7 +64,7 @@ p = register("sandbox-check", "Run cargo check on the current directory inside t
 p.set_defaults(func=_sandbox_check)
 
 
-def _build_channel(name: str, use_agent: bool, fresh: bool = False, agent_limit: int = 20):
+def _build_channel(name: str, use_agent: bool, fresh: bool = False, agent_limit: int = 60):
     from hxlab import build, pipeline
 
     res, lin = pipeline.stack_channel(name, use_agent=use_agent, fresh=fresh, agent_limit=agent_limit)
@@ -86,7 +86,7 @@ p = register("build", "Stack (if needed) and build a channel; keeps the last 3 b
 p.add_argument("channel")
 p.add_argument("--no-agent", action="store_true")
 p.add_argument("--fresh", action="store_true")
-p.add_argument("--agent-limit", type=int, default=20, help="max resolver-agent calls this run (default 20)")
+p.add_argument("--agent-limit", type=int, default=60, help="max resolver-agent calls per channel (default 60)")
 p.set_defaults(func=lambda a: _locked(_build, a))
 
 
@@ -109,7 +109,7 @@ p = register("up", "Sync, then stack and build the given channels (default: fixe
 p.add_argument("channels", nargs="*", default=["fixes", "next"])
 p.add_argument("--no-sync", action="store_true")
 p.add_argument("--no-agent", action="store_true")
-p.add_argument("--agent-limit", type=int, default=20, help="max resolver-agent calls per channel (default 20)")
+p.add_argument("--agent-limit", type=int, default=60, help="max resolver-agent calls per channel (default 60)")
 p.add_argument("--reference", help="local Helix checkout to borrow git objects from on first sync")
 p.set_defaults(func=lambda a: _locked(_up, a))
 

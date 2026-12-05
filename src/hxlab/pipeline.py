@@ -133,6 +133,11 @@ def channel_overview(chans: dict, triaged: dict, approved: dict, clean: set, bui
     return rows
 
 
+def order_with_retries(selected: list[int], retry: list[int], triaged: dict) -> list[int]:
+    """The channel's own PRs first (they get the agent budget), then retries of ancestors' drops."""
+    return channels.merge_order(selected, triaged) + channels.merge_order(retry, triaged)
+
+
 def resolve_channel(name: str, chans: dict) -> None:
     """Add an on-demand pr-N channel; reject unknown names with a message."""
     from hxlab.cli import UserError
@@ -148,7 +153,7 @@ def resolve_channel(name: str, chans: dict) -> None:
 
 
 def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fresh: bool = False,
-                  agent_limit: int = 20) -> tuple[StackResult, list[channels.Channel]]:
+                  agent_limit: int = 60) -> tuple[StackResult, list[channels.Channel]]:
     chans = load_channels()
     resolve_channel(name, chans)
     lin = channels.lineage(name, chans)
@@ -169,7 +174,8 @@ def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fres
     if use_agent:
         from hxlab import agent
 
-        resolver = agent.limited(agent.resolver_for({p["number"]: p for p in state.load("prs.json", [])}), agent_limit)
+        prs_meta = {p["number"]: p for p in state.load("prs.json", [])}
+        resolver = None  # created per channel below, so resolutions are filed under the channel
     head = sync["master"]
     res = StackResult(base=head, head=head)
     taken: set[int] = set()
@@ -184,13 +190,15 @@ def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fres
             continue
         prs = channels.select(ch, triaged, ok, clean, taken)
         retry = [n for n in retry_candidates(ancestors, ch.policy) if n not in prs and n in triaged]
-        prs = channels.merge_order(prs + retry, triaged)
+        prs = order_with_retries(prs, retry, triaged)
         cached = None if (fresh and ch.name == name) else _cached(ch.name, head, prs, pins)
         if cached:
             log(f"{ch.name}: up to date ({len(cached.merged)} PRs)")
             res = cached
         else:
             log(f"{ch.name}: stacking {len(prs)} PRs onto {head[:9]} (policy {ch.policy})")
+            if use_agent:
+                resolver = agent.limited(agent.resolver_for(prs_meta, ch.name), agent_limit)
             res = stack.build_stack(repo, head, prs, ch.policy, resolver, pins=pins)
             log(f"{ch.name}: {len(res.merged)} merged, {len(res.dropped)} dropped; checking the build")
             res = stack.verify(repo, res, ch.policy, check, resolver)
