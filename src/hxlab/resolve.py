@@ -30,11 +30,16 @@ def _stage(repo, wt: Path, f: str, i: int) -> str | None:
 
 def blocks(text: str) -> list[str]:
     """Split TOML text into top-level blocks, each starting at a `[table]` or `[[array]]` header line."""
-    out, cur = [], []
+    out, cur, array_key = [], [], None
     for line in text.splitlines(keepends=True):
-        if line.startswith("[") and cur:
-            out.append("".join(cur))
-            cur = []
+        if line.startswith("["):
+            key = line.strip().strip("[]").strip()
+            sub = array_key is not None and key.startswith(array_key + ".")
+            if not sub:
+                if cur:
+                    out.append("".join(cur))
+                    cur = []
+                array_key = key if line.startswith("[[") else None
         cur.append(line)
     if cur:
         out.append("".join(cur))
@@ -45,21 +50,63 @@ def _norm(b: str) -> str:
     return b.strip()
 
 
+def _identity(block: str) -> str:
+    lines = block.splitlines()
+    head = lines[0].strip() if lines else ""
+    if head.startswith("[["):
+        for l in lines[1:]:
+            if l.strip().startswith("name"):
+                return head + " " + l.strip()
+    return head
+
+
+def _merge_text(repo, wt: Path, base: str, ours: str, theirs: str) -> str:
+    files = {}
+    for name, text in (("base", base), ("ours", ours), ("theirs", theirs)):
+        files[name] = wt / f".hxlab-{name}"
+        files[name].write_text(text)
+    repo.git("merge-file", "--union", str(files["ours"]), str(files["base"]), str(files["theirs"]), cwd=wt, check=False)
+    out = files["ours"].read_text()
+    for p in files.values():
+        p.unlink()
+    return out
+
+
 def _toml_additions(repo, wt: Path, f: str) -> bool:
-    """Both sides only added whole blocks: keep ours and append theirs' new blocks."""
+    """Three-way merge block by block (blocks matched by header and name), union inside each block."""
     base, ours, theirs = (_stage(repo, wt, f, i) for i in (1, 2, 3))
     if None in (base, ours, theirs):
         return False
-    b = {_norm(x) for x in blocks(base)}
-    o = {_norm(x) for x in blocks(ours)}
-    t_blocks = blocks(theirs)
-    if any(x not in {_norm(y) for y in t_blocks} for x in b):
-        return False  # theirs changed or removed an existing block
-    new = [x for x in t_blocks if _norm(x) not in b and _norm(x) not in o]
-    merged = ours.rstrip("\n") + "\n" + "".join("\n" + x.strip("\n") + "\n" for x in new)
+    B = {_identity(b): b for b in blocks(base)}
+    O = [(_identity(b), b) for b in blocks(ours)]
+    T = {_identity(b): b for b in blocks(theirs)}
+    if len(B) != len(blocks(base)) or len(T) != len(blocks(theirs)) or len(dict(O)) != len(O):
+        return False  # ambiguous block identities
+    out = []
+    for ident, ob in O:
+        if ident in T and ident in B:
+            if _norm(T[ident]) == _norm(B[ident]):
+                out.append(ob)
+            elif _norm(ob) == _norm(B[ident]):
+                out.append(T[ident])
+            else:
+                out.append(_merge_text(repo, wt, B[ident], ob, T[ident]))
+        elif ident in B:  # theirs removed it
+            if _norm(ob) != _norm(B[ident]):
+                return False
+        else:
+            out.append(ob)  # new in ours (or ours-only)
+    ours_ids = {i for i, _ in O}
+    for ident, tb in T.items():
+        if ident not in ours_ids and ident not in B:
+            out.append(tb)
+    merged = "".join(x if x.endswith("\n") else x + "\n" for x in out)
     try:
-        tomllib.loads(merged)
+        data = tomllib.loads(merged)
     except tomllib.TOMLDecodeError:
+        return False
+    names = [l.get("name") for l in data.get("language", [])]
+    if len(names) != len(set(names)):
         return False
     (wt / f).write_text(merged)
     return True

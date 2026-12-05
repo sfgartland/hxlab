@@ -61,5 +61,19 @@ def sync(reference: Path | None, fetch=None) -> dict:
     return {"master": master, "prs": len(prs), "fetched": len(have), "clean": len(clean)}
 
 
+def retriage() -> int:
+    """Recompute triage from the saved PRs and diffs (after editing tiers.toml or triage rules)."""
+    prs = load("prs.json", [])
+    diffs_dir = paths.data_dir() / "diffs"
+    have = {int(p.stem) for p in diffs_dir.glob("*.diff")}
+    diffs = {n: (diffs_dir / f"{n}.diff").read_text() for n in have}
+    old = triaged()
+    t = triage.triage([p for p in prs if p["number"] in have], diffs, triage.load_tiers(tiers_path()))
+    for n, v in t.items():
+        v["sha"] = old.get(n, {}).get("sha") or repo().rev(f"refs/hxlab/pr/{n}")
+    save("triage.json", {str(k): v for k, v in t.items()})
+    return len(t)
+
+
 def triaged() -> dict[int, dict]:
     return {int(k): v for k, v in (load("triage.json") or {}).items()}

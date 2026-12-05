@@ -53,7 +53,7 @@ def _cached(name: str, base: str, prs: list[int], pins: dict[int, str]) -> Stack
     return res
 
 
-def stack_channel(name: str, use_agent: bool = True, check=None, log=print) -> tuple[StackResult, list[channels.Channel]]:
+def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fresh: bool = False) -> tuple[StackResult, list[channels.Channel]]:
     chans = load_channels()
     if name.startswith("pr-") and name not in chans:
         chans[name] = channels.pr_channel(int(name[3:]))
@@ -80,7 +80,7 @@ def stack_channel(name: str, use_agent: bool = True, check=None, log=print) -> t
             res = StackResult(base=head, head=head)
             continue
         prs = channels.select(ch, triaged, ok, clean, taken)
-        cached = _cached(ch.name, head, prs, pins)
+        cached = None if (fresh and ch.name == name) else _cached(ch.name, head, prs, pins)
         if cached:
             log(f"{ch.name}: up to date ({len(cached.merged)} PRs)")
             res = cached

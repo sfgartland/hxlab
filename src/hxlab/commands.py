@@ -16,10 +16,18 @@ p.add_argument("--reference", help="an existing local Helix checkout to borrow g
 p.set_defaults(func=_sync)
 
 
+def _triage(args):
+    print(f"triaged {state.retriage()} PRs")
+
+
+p = register("triage", "Re-triage the synced PRs (after editing tiers.toml); no network.")
+p.set_defaults(func=_triage)
+
+
 def _stack(args):
     from hxlab import pipeline
 
-    res, _ = pipeline.stack_channel(args.channel, use_agent=not args.no_agent)
+    res, _ = pipeline.stack_channel(args.channel, use_agent=not args.no_agent, fresh=args.fresh)
     for n, why in sorted(res.dropped.items()):
         print(f"  dropped #{n}: {why}")
 
@@ -27,6 +35,7 @@ def _stack(args):
 p = register("stack", "Stack a channel's PRs (and its parents') and check that the result builds.")
 p.add_argument("channel")
 p.add_argument("--no-agent", action="store_true", help="never call the resolver agent (drop instead)")
+p.add_argument("--fresh", action="store_true", help="restack this channel even if nothing changed")
 p.set_defaults(func=_stack)
 
 

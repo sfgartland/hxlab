@@ -79,3 +79,7 @@ def test_tiers_file_maps_steel_to_core():
 def test_command_like_lines_outside_command_files_are_ignored():
     diff = 'diff --git a/helix-view/src/theme.rs b/helix-view/src/theme.rs\n+    accent, "#ff0000",\n'
     assert triage.added_commands(diff) == []
+
+
+def test_toolchain_change_is_sensitive():
+    assert triage.is_sensitive(pr(files=["rust-toolchain.toml"]), "")

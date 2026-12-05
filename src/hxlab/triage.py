@@ -78,7 +78,7 @@ def maturity(pr: dict) -> int:
 
 
 def is_sensitive(pr: dict, diff: str) -> bool:
-    if any(f.endswith(("Cargo.toml", "build.rs")) for f in _files(pr)):
+    if any(f.endswith(("Cargo.toml", "build.rs", "rust-toolchain.toml")) for f in _files(pr)):
         return True
     return bool(SENSITIVE_CODE.search(diff))
 
