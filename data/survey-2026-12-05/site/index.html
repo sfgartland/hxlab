@@ -1,0 +1,201 @@
+<title>Helix Open PR Survey</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&display=swap">
+<style>
+/* Layout: a triage ledger — summary strip, findings, grouped feature map, then the full sortable register. */
+:root{
+  --bg:#f6f5f9; --panel:#ffffff; --fg:#1d1b26; --muted:#5f5b70; --line:#dedbe7;
+  --accent:#5b45b0; --accent-soft:#ebe6fa;
+  --ok:#1f7a4d; --ok-soft:#e1f3e9; --warn:#9a6200; --warn-soft:#fbf0d9; --bad:#b0303f; --bad-soft:#fbe3e6; --idle:#77738a; --idle-soft:#ecebf1;
+  --f-text:"IBM Plex Sans",system-ui,sans-serif; --f-head:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#15141b; --panel:#1d1c25; --fg:#e8e6f0; --muted:#a29db5; --line:#2f2d3a;
+  --accent:#a593f0; --accent-soft:#2b2545;
+  --ok:#5fcf92; --ok-soft:#173226; --warn:#e7b04a; --warn-soft:#352a12; --bad:#f07a87; --bad-soft:#3a1a20; --idle:#9893ab; --idle-soft:#26252f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#15141b; --panel:#1d1c25; --fg:#e8e6f0; --muted:#a29db5; --line:#2f2d3a;
+  --accent:#a593f0; --accent-soft:#2b2545;
+  --ok:#5fcf92; --ok-soft:#173226; --warn:#e7b04a; --warn-soft:#352a12; --bad:#f07a87; --bad-soft:#3a1a20; --idle:#9893ab; --idle-soft:#26252f; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-text);font-size:15px;line-height:1.55}
+.wrap{max-width:1180px;margin:0 auto;padding-block:32px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:40px}
+h1,h2,h3{font-family:var(--f-head);text-wrap:balance;margin:0;letter-spacing:.005em}
+h1{font-size:2.2rem;line-height:1.1}
+h2{font-size:1.45rem}
+h3{font-size:1.05rem}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono{font-family:var(--f-mono)}
+.eyebrow{font-family:var(--f-mono);font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+header{display:grid;gap:10px}
+header p{color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.stat{background:var(--panel);padding:14px 16px;display:grid;gap:2px}
+.stat b{font-family:var(--f-mono);font-size:1.6rem;font-weight:600;font-variant-numeric:tabular-nums}
+.stat span{font-size:.82rem;color:var(--muted)}
+section{display:grid;gap:16px}
+.findings{display:grid;gap:10px;margin:0;padding-left:1.1em;max-width:78ch}
+.findings li::marker{color:var(--accent)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.85rem;color:var(--muted)}
+.chip{display:inline-block;font-family:var(--f-mono);font-size:.72rem;font-weight:600;padding:1px 7px;border-radius:3px;white-space:nowrap;letter-spacing:.02em}
+.t-ready{background:var(--ok-soft);color:var(--ok)}
+.t-core{background:var(--accent-soft);color:var(--accent)}
+.t-stretch{background:var(--warn-soft);color:var(--warn)}
+.t-skip{background:var(--idle-soft);color:var(--idle)}
+.s-clean{color:var(--ok)} .s-conf{color:var(--bad)}
+.groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
+.group{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px;display:grid;gap:8px;align-content:start;min-width:0}
+.group ul{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.group li{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:.88rem;align-items:baseline}
+.group li .note{grid-column:2;color:var(--muted);font-size:.8rem}
+.group li a{font-family:var(--f-mono);font-size:.8rem;text-decoration:none}
+.group li .ttl{min-width:0}
+.plan{display:grid;gap:12px;counter-reset:step;margin:0;padding:0;list-style:none;max-width:82ch}
+.plan li{display:grid;grid-template-columns:2.2em 1fr;gap:10px;counter-increment:step}
+.plan li::before{content:counter(step);font-family:var(--f-mono);font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:4px;text-align:center;height:1.7em;line-height:1.7em}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.controls input,.controls select{font:inherit;font-size:.88rem;padding:6px 9px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--fg)}
+.controls input{flex:1 1 220px;min-width:0}
+.count{font-family:var(--f-mono);font-size:.82rem;color:var(--muted)}
+.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--panel);max-height:78vh;overflow-y:auto}
+table{border-collapse:collapse;width:100%;font-size:.84rem;min-width:980px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{position:sticky;top:0;background:var(--panel);font-family:var(--f-mono);font-size:.72rem;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);cursor:pointer;user-select:none;white-space:nowrap;z-index:1}
+th[aria-sort="ascending"]::after{content:" ↑"} th[aria-sort="descending"]::after{content:" ↓"}
+td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+td.n a{font-family:var(--f-mono);text-decoration:none}
+td .sub{display:block;color:var(--muted);font-size:.76rem;margin-top:2px}
+.add{color:var(--ok)} .del{color:var(--bad)}
+.kind{font-family:var(--f-mono);font-size:.74rem;color:var(--muted);white-space:nowrap}
+.foot{color:var(--muted);font-size:.82rem}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">helix-editor/helix · surveyed 5 Dec 2026 against master ffcec2ede</div>
+  <h1>Helix Open PR Survey</h1>
+  <p>All 651 open pull requests, sorted by how mature they are and how much they would add. Each one was test-merged into current master, then stacked onto one branch and compiled. This is the groundwork for an AI agent to merge them into one feature-complete build.</p>
+</header>
+
+<div class="stats" id="stats">
+  <div class="stat"><b>651</b><span>open pull requests</span></div>
+  <div class="stat"><b>489</b><span>change editor code</span></div>
+  <div class="stat"><b>248</b><span>of those merge cleanly into master</span></div>
+  <div class="stat"><b>268</b><span>stack onto one branch with no text conflicts (all kinds)</span></div>
+  <div class="stat"><b id="st-compile">…</b><span id="st-compile-l">of those still compile together</span></div>
+  <div class="stat"><b>1</b><span>open PR GitHub marks as approved</span></div>
+</div>
+
+<section>
+  <h2>What the survey shows</h2>
+  <ul class="findings">
+    <li><b>Maintainers have approved almost nothing.</b> 629 of the 651 PRs are still waiting for a required review, and only a few were ever approved by a maintainer (#7988, #6436, #12160, #11948). So "ready" here means it merges cleanly, it's small, and maintainers had no objections. It doesn't mean anyone signed off.</li>
+    <li><b>Most of the backlog is fine on its own.</b> 248 of the 489 code PRs merge cleanly into master, and so do 84 of the 90 language PRs. Stacked one after another in priority order, 268 PRs go in with no text conflicts.</li>
+    <li><b>Conflicts cluster in a few files:</b> <span class="mono">commands.rs</span>, <span class="mono">typed.rs</span>, <span class="mono">helix-view/src/editor.rs</span>, the default keymap, <span class="mono">prompt.rs</span> and <span class="mono">languages.toml</span>. The <span class="mono">languages.toml</span> conflicts are just two PRs appending to the same spot. The real mediation work is the shared code files and default keybindings.</li>
+    <li><b>Many PRs duplicate each other.</b> There are four <span class="mono">:reload!</span> PRs, three for clearing the jumplist, two each for window resizing, icons, inline blame, the terminal and moving lines. The map below picks one from each set.</li>
+    <li><b>The biggest features are still drafts or contested:</b> Steel plugins, the file explorer, the embedded terminal, multi-client, spellcheck, semantic tokens and the web port. Steel is the exception: archseer said it was "looking really close" in July 2025, and it still merges cleanly into master.</li>
+    <li><b>Most relevant for markdown writing:</b> spellcheck (#15910), file watching (#14544, for notes edited by scripts), code folding (#16453), multi-character auto-pairs such as <span class="mono">**</span> (#14424), <span class="mono">:trim</span> (#15907), hard wrap while typing (#16373), semantic tokens (#9360, which would light up your zettel-lsp), and Steel, which would let your draftnote macros become real commands.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Feature map</h2>
+  <p>About 110 PRs that add real features, judged one by one from their maintainer threads and test merges. The rest of the backlog is listed in the register below.</p>
+  <div class="legend">
+    <span><span class="chip t-ready">ready</span> clean, small, no objections</span>
+    <span><span class="chip t-core">core</span> substantial; include, needs conflict work</span>
+    <span><span class="chip t-stretch">stretch</span> big, draft or contested</span>
+    <span><span class="chip t-skip">skip</span> duplicate, superseded or rejected</span>
+    <span><span class="s-clean mono">●</span> merges cleanly into master</span>
+    <span><span class="s-conf mono">●</span> conflicts with master</span>
+  </div>
+  <div class="groups" id="groups"></div>
+</section>
+
+<section>
+  <h2>Experiment plan</h2>
+  <ol class="plan">
+    <li><div><b>Start from master plus your markdown commits.</b> Use a separate worktree with <span class="mono">git rerere</span> turned on, so each conflict fix is reused if the stack is rebuilt.</div></li>
+    <li><div><b>Merge the big infrastructure first:</b> Steel (#8675), file watching (#14544), icons (#12369), breadcrumbs (#15573), folding (#16453), blame (#13133). Smaller PRs are easier to adapt to these than the other way round.</div></li>
+    <li><div><b>Add the automatic stack:</b> every PR that merges with no conflicts and passes <span class="mono">cargo check</span>. The branch <span class="mono">survey/greedy-compiles</span> already holds it.</div></li>
+    <li><div><b>Then the "core" PRs that conflict, one agent session per PR:</b> merge it, resolve the conflicts, run <span class="mono">cargo check</span> and <span class="mono">cargo test</span>, and log every choice in a decisions file.</div></li>
+    <li><div><b>Settle the shared surfaces in one pass at the end:</b> default keybindings (many PRs claim the same keys), config option names, and the statusline and bufferline elements.</div></li>
+    <li><div><b>Try the stretch PRs last, each on its own branch,</b> so one failure doesn't block the rest.</div></li>
+  </ol>
+</section>
+
+<section>
+  <h2>Full register</h2>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search title, author or #number">
+    <select id="fk"><option value="">All kinds</option><option>code-feature</option><option>code-fix</option><option>code-refactor</option><option>language</option><option>theme</option><option>deps/ci</option><option>other</option></select>
+    <select id="ft"><option value="">Any tier</option><option value="ready">ready</option><option value="core">core</option><option value="stretch">stretch</option><option value="skip">skip</option><option value="none">not curated</option></select>
+    <select id="fc"><option value="">Any merge state</option><option value="clean">Clean vs master</option><option value="conf">Conflicts with master</option><option value="in">In compiling stack</option></select>
+    <span class="count" id="count"></span>
+  </div>
+  <div class="tablebox">
+    <table id="tbl">
+      <thead><tr>
+        <th data-k="n">PR</th><th data-k="t">Title</th><th data-k="k">Kind</th><th data-k="tier">Tier</th>
+        <th data-k="d" aria-sort="descending">👍 demand</th><th data-k="size">Size</th><th data-k="m">Maturity</th>
+        <th data-k="clean">vs master</th><th data-k="stack">Stack</th><th data-k="updated">Updated</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <p class="foot"><b>Demand</b> counts 👍 and ❤️ reactions on the PR and on the issues it closes. <b>Maturity</b> is a rough score: maintainer approvals and reviews, merging cleanly, labels (waiting on review vs. author), tests, minus points for drafts and requested changes. <b>Stack</b> shows whether the PR is in the compiling branch, conflicts with PRs merged earlier, or wasn't tried. Conflicts were checked with <span class="mono">git merge-tree</span>; nothing was run beyond <span class="mono">cargo check</span>.</p>
+</section>
+</div>
+
+<script>
+const GH="https://github.com/helix-editor/helix/pull/";
+let rows=[],sortK="d",sortDir=-1;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function groups(){
+  const order=["Extensibility","UI & layout","Bufferline","Pickers & search","Git & VCS","Editor core","LSP","Editing","Writing","Rendering","Terminal","Docs & help","Platform"];
+  const tierOrder={ready:0,core:1,stretch:2,skip:3};
+  const by={};rows.filter(r=>r.tier).forEach(r=>(by[r.group]??=[]).push(r));
+  document.getElementById("groups").innerHTML=order.filter(g=>by[g]).map(g=>{
+    const items=by[g].sort((a,b)=>tierOrder[a.tier]-tierOrder[b.tier]||b.d-a.d);
+    return `<div class="group"><h3>${esc(g)} <span class="count">${items.length}</span></h3><ul>${items.map(r=>
+      `<li><span class="chip t-${r.tier}">${r.tier}</span><span class="ttl"><span class="${r.clean?"s-clean":"s-conf"} mono">●</span> <a href="${GH}${r.n}">#${r.n}</a> ${esc(r.t)}</span><span class="note">${esc(r.note)}</span></li>`).join("")}</ul></div>`}).join("");
+}
+function render(){
+  const q=document.getElementById("q").value.trim().toLowerCase(),fk=document.getElementById("fk").value,ft=document.getElementById("ft").value,fc=document.getElementById("fc").value;
+  let list=rows.filter(r=>{
+    if(fk&&r.k!==fk)return false;
+    if(ft==="none"?r.tier:ft&&r.tier!==ft)return false;
+    if(fc==="clean"&&!r.clean)return false; if(fc==="conf"&&r.clean)return false; if(fc==="in"&&r.stack!=="in")return false;
+    if(q&&!(r.t.toLowerCase().includes(q)||r.a.toLowerCase().includes(q)||("#"+r.n).includes(q.replace(/^#?/,"#"))))return false;
+    return true});
+  list.sort((a,b)=>{const x=a[sortK],y=b[sortK];return (x>y?1:x<y?-1:0)*sortDir});
+  document.getElementById("count").textContent=`${list.length} of ${rows.length}`;
+  document.querySelector("#tbl tbody").innerHTML=list.map(r=>`<tr>
+    <td class="n"><a href="${GH}${r.n}">#${r.n}</a></td>
+    <td>${esc(r.t)}${r.draft?' <span class="chip t-skip">draft</span>':""}<span class="sub">${esc(r.a)}${r.stance?" · "+r.stance:""}${r.note?" · "+esc(r.note):""}</span></td>
+    <td class="kind">${r.k}</td>
+    <td>${r.tier?`<span class="chip t-${r.tier}">${r.tier}</span>`:""}</td>
+    <td class="num">${r.d}</td>
+    <td class="num"><span class="add">+${r.add}</span> <span class="del">−${r.del}</span></td>
+    <td class="num">${r.m}</td>
+    <td>${r.clean?'<span class="s-clean">clean</span>':`<span class="s-conf">conflict</span><span class="sub mono">${esc(r.cf.map(f=>f.split("/").pop()).slice(0,3).join(", "))}</span>`}</td>
+    <td class="kind">${r.stack==="in"?"in stack":r.stack==="conflict"?"conflict"+(r.with.length?`<span class="sub">with #${r.with.slice(0,3).join(" #")}</span>`:""):r.stack==="dropped"?"breaks build":"–"}</td>
+    <td class="num">${r.updated}</td></tr>`).join("");
+}
+document.querySelectorAll("th").forEach(th=>th.addEventListener("click",()=>{
+  const k=th.dataset.k; if(sortK===k)sortDir*=-1; else{sortK=k;sortDir=(k==="t"||k==="k")?1:-1}
+  document.querySelectorAll("th").forEach(h=>h.removeAttribute("aria-sort")); th.setAttribute("aria-sort",sortDir>0?"ascending":"descending"); render()}));
+["q","fk","ft","fc"].forEach(id=>document.getElementById(id).addEventListener("input",render));
+fetch("data.json").then(r=>r.json()).then(d=>{
+  rows=d.map(r=>({...r,size:r.add+r.del}));
+  const meta=d.__meta;
+  groups();render();
+}).catch(()=>{document.getElementById("count").textContent="The PR data didn't load. Reload the page to try again."});
+fetch("summary.json").then(r=>r.json()).then(s=>{
+  document.getElementById("st-compile").textContent=s.compiles;
+  document.getElementById("st-compile-l").textContent=s.compile_label;
+}).catch(()=>{});
+</script>
