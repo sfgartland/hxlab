@@ -76,6 +76,30 @@ def retry_candidates(ancestors: list[tuple[str, StackResult]], policy: str) -> l
     return sorted(out)
 
 
+def channel_overview(chans: dict, triaged: dict, approved: dict, clean: set, builds: dict[str, int],
+                     active: str | None, stacked: dict[str, dict]) -> list[dict]:
+    """One row per channel: parent, policy, PRs it selects, last stack result, builds, pending approvals."""
+    rows = []
+    for name, ch in chans.items():
+        taken: set[int] = set()
+        for anc in channels.lineage(name, chans)[:-1]:
+            if anc.parent is not None:
+                taken |= set(channels.select(anc, triaged, approved, clean, taken))
+        sel = [] if ch.parent is None else channels.select(ch, triaged, approved, clean, taken)
+        everyone = {n for n in triaged} if ch.parent is None else None
+        wants_unapproved = [] if everyone is not None else sorted(
+            n for n in channels.select(ch, triaged, {n: t.get("sha") for n, t in triaged.items()}, clean, taken)
+            if triaged[n]["sensitive"] and approved.get(n) != triaged[n].get("sha"))
+        st = stacked.get(name)
+        rows.append({
+            "name": name, "parent": ch.parent, "policy": ch.policy if ch.parent else "-",
+            "base": ch.base, "selected": len(sel),
+            "merged": len(st["merged"]) if st else None, "dropped": len(st["dropped"]) if st else None,
+            "builds": builds.get(name, 0), "active": name == active, "needs_approval": wants_unapproved,
+        })
+    return rows
+
+
 def resolve_channel(name: str, chans: dict) -> None:
     """Add an on-demand pr-N channel; reject unknown names with a message."""
     from hxlab.cli import UserError

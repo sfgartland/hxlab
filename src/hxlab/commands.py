@@ -278,3 +278,29 @@ p = register("approve", "Review a sensitive PR's build/dependency changes and pi
 p.add_argument("pr", type=int)
 p.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
 p.set_defaults(func=_approve)
+
+
+def _channels(args):
+    from hxlab import pipeline, switch
+
+    chans = pipeline.load_channels()
+    sync = state.load("sync.json") or {}
+    cur = switch.current()
+    builds = {ch: len(switch.builds(ch)) for ch in chans}
+    stacked = {ch: state.load(f"stacks/{ch}.json") for ch in chans}
+    rows = pipeline.channel_overview(chans, state.triaged(), pipeline.approved(), set(sync.get("clean", [])),
+                                     builds, cur.parent.name if cur else None,
+                                     {k: v for k, v in stacked.items() if v})
+    print(f"{'':2}{'channel':9} {'parent':8} {'policy':9} {'selects':>7} {'last stack':>18} {'builds':>6}  waiting for approval")
+    for r in rows:
+        last = f"{r['merged']} in, {r['dropped']} out" if r["merged"] is not None else "not stacked"
+        parent = r["parent"] or ("release" if r["base"] == "release" else "upstream")
+        appr = " ".join(f"#{n}" for n in r["needs_approval"][:6]) + (" …" if len(r["needs_approval"]) > 6 else "")
+        print(f"{'*' if r['active'] else ' ':2}{r['name']:9} {parent:8} {r['policy']:9} {r['selected']:7} {last:>18} {r['builds']:6}  {appr}")
+    print("  pr-<N>   master   strict   one PR, built on request (hxlab build pr-13133)")
+    if not sync:
+        print("(run `hxlab sync` to see PR counts)")
+
+
+p = register("channels", "List every channel: parent, policy, PRs, last stack, builds, pending approvals.")
+p.set_defaults(func=_channels)
