@@ -248,34 +248,44 @@ p.set_defaults(func=_whatsnew)
 def _approve(args):
     import re
 
-    from hxlab import paths, pipeline
+    from hxlab import locks, paths, pipeline
 
-    t = state.triaged().get(args.pr)
-    if not t:
-        raise UserError(f"#{args.pr} is not a synced open PR")
-    diff = (paths.data_dir() / "diffs" / f"{args.pr}.diff").read_text()
-    print(f"#{args.pr} {t['title']}\nhead {t['sha']}\n")
-    blocks = re.split(r"(?=^diff --git )", diff, flags=re.M)
-    for b in blocks:
-        if re.match(r"diff --git a/\S*(Cargo\.toml|build\.rs|rust-toolchain\.toml) ", b):
-            print(b)
-    risky = [l for l in diff.splitlines() if re.match(r"^\+.*(std::process|Command::new|TcpStream|UnixListener|sudo)", l)]
-    if risky:
-        print("Lines that run processes, open sockets or use sudo:")
-        print("\n".join(risky[:60]))
-    if not args.yes and input(f"\nApprove #{args.pr} at {t['sha'][:9]}? [y/N] ").strip().lower() != "y":
-        print("not approved")
-        return 1
+    triaged = state.triaged()
+    master = (state.load("sync.json") or {}).get("master")
     approved = pipeline.approved()
-    approved[args.pr] = t["sha"]
+    master_git = locks.git_sources(state.repo().git("show", f"{master}:Cargo.lock", check=False).stdout) if master else set()
+    for n in args.pr:
+        t = triaged.get(n)
+        if not t:
+            raise UserError(f"#{n} is not a synced open PR")
+        diff = (paths.data_dir() / "diffs" / f"{n}.diff").read_text()
+        print(f"\n#{n} {t['title']}\nhead {t['sha']}")
+        if not args.yes:
+            for b in re.split(r"(?=^diff --git )", diff, flags=re.M):
+                m = re.match(r"diff --git a/(\S+) ", b)
+                if m and (m.group(1).endswith(("Cargo.toml", "build.rs", "rust-toolchain.toml"))
+                          or m.group(1).startswith((".cargo/", ".claude/"))):
+                    print(b)
+            risky = [l for l in diff.splitlines() if re.match(r"^\+.*(std::process|Command::new|TcpStream|UnixListener|sudo)", l)]
+            if risky:
+                print("Lines that run processes, open sockets or use sudo:\n" + "\n".join(risky[:60]))
+        lock = state.repo().git("show", f"{t['sha']}:Cargo.lock", check=False).stdout
+        new_git = sorted(locks.git_sources(lock) - master_git)
+        if new_git:
+            print("Git dependencies pinned by this PR's Cargo.lock (only these commits will be allowed):")
+            print("\n".join(f"  {g}" for g in new_git))
+        if not args.yes and input(f"Approve #{n} at {t['sha'][:9]}? [y/N] ").strip().lower() != "y":
+            print("not approved")
+            continue
+        approved[n] = t["sha"]
+        print(f"approved #{n} at {t['sha'][:9]}")
     body = "# PRs approved for channels, pinned to the reviewed head commit.\n[pr]\n" + "".join(
         f'{n} = "{sha}"\n' for n, sha in sorted(approved.items()))
     (paths.config_dir() / "approved.toml").write_text(body)
-    print(f"approved #{args.pr} at {t['sha'][:9]}")
 
 
-p = register("approve", "Review a sensitive PR's build/dependency changes and pin it for channels.")
-p.add_argument("pr", type=int)
+p = register("approve", "Review sensitive PRs' build/dependency changes and pin them for channels.")
+p.add_argument("pr", type=int, nargs="+")
 p.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
 p.set_defaults(func=_approve)
 

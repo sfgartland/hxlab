@@ -45,11 +45,25 @@ class FetchError(Exception):
     """`cargo fetch` failed (network or registry): a temporary failure, not a broken build."""
 
 
+class UnapprovedSource(Exception):
+    """The lockfile resolved a git dependency to a commit nobody approved."""
+
+
+ALLOWED_GIT: set[str] | None = None  # set by the pipeline; None disables the check (tests, sandbox-check)
+
+
 def cargo(args: list[str], cwd: Path, network: bool = False, env: dict | None = None) -> subprocess.CompletedProcess:
     """`cargo fetch` with network first, then the real command offline in the sandbox."""
     if not network:
         fetch = subprocess.run(command(["cargo", "fetch"], cwd, network=True, env=env), capture_output=True, text=True)
         if fetch.returncode != 0:
             raise FetchError("cargo fetch failed: " + " ".join(fetch.stderr.strip().splitlines()[-3:]))
+        if ALLOWED_GIT is not None:
+            from hxlab import locks
+
+            bad = locks.unexpected(cwd, ALLOWED_GIT)
+            if bad:
+                raise UnapprovedSource("git dependency resolved to an unapproved commit: " + ", ".join(bad)
+                                       + " (approve the PR that pins it, or the stack lost its lockfile pin)")
         args = [*args, "--offline"] if args and args[0] == "cargo" else args
     return subprocess.run(command(args, cwd, network, env), capture_output=True, text=True)

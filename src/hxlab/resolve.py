@@ -12,7 +12,8 @@ def mechanical(repo, wt: Path, files: list[str]) -> list[str]:
     left = []
     for f in files:
         if f in TAKE_OURS:
-            repo.git("checkout", "--ours", "--", f, cwd=wt)
+            if not _toml_additions(repo, wt, f, check_languages=False):
+                repo.git("checkout", "--ours", "--", f, cwd=wt)
             repo.git("add", "--", f, cwd=wt)
         elif f.endswith(".toml") and any(fnmatch(f, pat) for pat in UNION) and _toml_additions(repo, wt, f):
             repo.git("add", "--", f, cwd=wt)
@@ -54,9 +55,12 @@ def _identity(block: str) -> str:
     lines = block.splitlines()
     head = lines[0].strip() if lines else ""
     if head.startswith("[["):
-        for l in lines[1:]:
-            if l.strip().startswith("name"):
-                return head + " " + l.strip()
+        keys = [l.strip() for l in lines[1:] if l.strip().startswith(("name ", "name=", "version ", "version="))]
+        name = [k for k in keys if k.startswith("name")][:1]
+        if head == "[[package]]":  # Cargo.lock: one block per name and version
+            name += [k for k in keys if k.startswith("version")][:1]
+        if name:
+            return head + " " + " ".join(name)
     return head
 
 
@@ -72,7 +76,7 @@ def _merge_text(repo, wt: Path, base: str, ours: str, theirs: str) -> str:
     return out
 
 
-def _toml_additions(repo, wt: Path, f: str) -> bool:
+def _toml_additions(repo, wt: Path, f: str, check_languages: bool = True) -> bool:
     """Three-way merge block by block (blocks matched by header and name), union inside each block."""
     base, ours, theirs = (_stage(repo, wt, f, i) for i in (1, 2, 3))
     if None in (base, ours, theirs):
@@ -105,7 +109,7 @@ def _toml_additions(repo, wt: Path, f: str) -> bool:
         data = tomllib.loads(merged)
     except tomllib.TOMLDecodeError:
         return False
-    names = [l.get("name") for l in data.get("language", [])]
+    names = [l.get("name") for l in data.get("language", [])] if check_languages else []
     if len(names) != len(set(names)):
         return False
     (wt / f).write_text(merged)

@@ -22,7 +22,10 @@ def approved() -> dict[int, str]:
 def cargo_check(repo) -> stack.Check:
     def check(commit: str) -> tuple[bool, str]:
         wt = repo.checkout("check", commit)
-        r = sandbox.cargo(["cargo", "check", "--workspace", "--all-targets", "--message-format", "short"], wt)
+        try:
+            r = sandbox.cargo(["cargo", "check", "--workspace", "--all-targets", "--message-format", "short"], wt)
+        except sandbox.UnapprovedSource as e:
+            return False, f"error: {e}"  # bisect finds the PR that brought it in
         return r.returncode == 0, r.stderr
 
     return check
@@ -126,6 +129,9 @@ def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fres
     triaged = state.triaged()
     pins = {n: t["sha"] for n, t in triaged.items()}
     clean, ok = set(sync["clean"]), approved()
+    from hxlab import locks
+
+    sandbox.ALLOWED_GIT = locks.allowed(repo, sync["master"], ok)
     check = check or cargo_check(repo)
     resolver = None
     if use_agent:

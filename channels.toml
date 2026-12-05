@@ -20,6 +20,7 @@ policy = "adaptive"
 tiers = ["ready", "core"]
 kinds = ["code-feature", "code-refactor"]
 auto = true
+exclude = [8675]  # Steel lives in its own side channel (blast radius)
 
 [channel.edge]
 parent = "next"
