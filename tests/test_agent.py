@@ -49,3 +49,11 @@ def test_rationale_is_saved(tmp_path, monkeypatch):
     agent.resolve(conflicted(tmp_path), PR, "conflict", ["a.txt"], cap=60)
     saved = (tmp_path / "data" / "hxlab" / "resolutions" / "7-conflict.md").read_text()
     assert "took ours" in saved
+
+
+def test_limited_resolver_stops_calling_after_the_limit():
+    calls = []
+    inner = lambda *a: calls.append(a) or True
+    limited = agent.limited(inner, 2)
+    assert [limited("wt", n, "conflict", [], 60) for n in range(4)] == [True, True, False, False]
+    assert len(calls) == 2

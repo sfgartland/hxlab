@@ -53,7 +53,8 @@ def _cached(name: str, base: str, prs: list[int], pins: dict[int, str]) -> Stack
     return res
 
 
-def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fresh: bool = False) -> tuple[StackResult, list[channels.Channel]]:
+def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fresh: bool = False,
+                  agent_limit: int = 20) -> tuple[StackResult, list[channels.Channel]]:
     chans = load_channels()
     if name.startswith("pr-") and name not in chans:
         chans[name] = channels.pr_channel(int(name[3:]))
@@ -70,7 +71,7 @@ def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fres
     if use_agent:
         from hxlab import agent
 
-        resolver = agent.resolver_for({p["number"]: p for p in state.load("prs.json", [])})
+        resolver = agent.limited(agent.resolver_for({p["number"]: p for p in state.load("prs.json", [])}), agent_limit)
     head = sync["master"]
     res = StackResult(base=head, head=head)
     taken: set[int] = set()

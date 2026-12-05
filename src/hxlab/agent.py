@@ -70,3 +70,17 @@ def resolver_for(prs_by_number: dict[int, dict]):
     def run(wt, n, kind, detail, cap) -> bool:
         return resolve(wt, prs_by_number.get(n, {"number": n}), kind, detail, cap).ok
     return run
+
+
+def limited(resolver, max_calls: int):
+    """Wrap a resolver so a run makes at most `max_calls` agent calls (cost control); later calls fail."""
+    count = 0
+
+    def run(*args) -> bool:
+        nonlocal count
+        if count >= max_calls:
+            return False
+        count += 1
+        return resolver(*args)
+
+    return run

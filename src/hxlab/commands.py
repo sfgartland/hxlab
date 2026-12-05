@@ -28,7 +28,8 @@ p.set_defaults(func=_triage)
 def _stack(args):
     from hxlab import pipeline
 
-    res, _ = pipeline.stack_channel(args.channel, use_agent=not args.no_agent, fresh=args.fresh)
+    res, _ = pipeline.stack_channel(args.channel, use_agent=not args.no_agent, fresh=args.fresh,
+                                    agent_limit=args.agent_limit)
     for n, why in sorted(res.dropped.items()):
         print(f"  dropped #{n}: {why}")
 
@@ -37,6 +38,7 @@ p = register("stack", "Stack a channel's PRs (and its parents') and check that t
 p.add_argument("channel")
 p.add_argument("--no-agent", action="store_true", help="never call the resolver agent (drop instead)")
 p.add_argument("--fresh", action="store_true", help="restack this channel even if nothing changed")
+p.add_argument("--agent-limit", type=int, default=20, help="max resolver-agent calls this run (default 20)")
 p.set_defaults(func=_stack)
 
 
