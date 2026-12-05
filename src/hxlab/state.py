@@ -66,7 +66,28 @@ def sync(reference: Path | None, fetch=None) -> dict:
     save("triage.json", {str(k): v for k, v in triaged.items()})
     save("sync.json", {"master": master, "clean": sorted(clean), "stale": sorted(stale), "forks": fork_heads,
                        "missing": sorted({p["number"] for p in prs} - have)})
-    return {"master": master, "prs": len(prs), "fetched": len(have), "clean": len(clean), "stale": len(stale)}
+    retriage()  # adds fork feature units whose fork approval still holds
+    return {"master": master, "prs": len(prs), "fetched": len(have), "clean": len(clean), "stale": len(stale),
+            "forks": len(fork_heads)}
+
+
+def unit_entries(master: str) -> tuple[list[dict], dict[int, str]]:
+    """Fork feature units as PR-like entries (only while their fork's approval holds), with diffs."""
+    from hxlab import pipeline, split
+
+    r = repo()
+    units = load("units.json", {})
+    files, diffs = {}, {}
+    for u in units.values():
+        if u["status"] == "built":
+            diffs[u["id"]] = r.diff(master, u["head"])
+            files[u["id"]] = r.git("diff", "--name-only", f"{master}...{u['head']}", check=False).stdout.split()
+    prs = split.unit_prs(units, pipeline.approved_forks(), files)
+    for p in prs:
+        d = diffs.get(p["number"], "")
+        p["additions"] = sum(1 for l in d.splitlines() if l.startswith("+") and not l.startswith("+++"))
+        p["deletions"] = sum(1 for l in d.splitlines() if l.startswith("-") and not l.startswith("---"))
+    return prs, {p["number"]: diffs.get(p["number"], "") for p in prs}
 
 
 def retriage() -> int:
@@ -76,9 +97,18 @@ def retriage() -> int:
     have = {int(p.stem) for p in diffs_dir.glob("*.diff")}
     diffs = {n: (diffs_dir / f"{n}.diff").read_text() for n in have}
     old = triaged()
-    t = triage.triage([p for p in prs if p["number"] in have], diffs, triage.load_tiers(tiers_path()))
+    sync = load("sync.json") or {}
+    uprs, udiffs = unit_entries(sync["master"]) if sync.get("master") else ([], {})
+    t = triage.triage([p for p in prs if p["number"] in have] + uprs, {**diffs, **udiffs},
+                      triage.load_tiers(tiers_path()))
     for n, v in t.items():
-        v["sha"] = old.get(n, {}).get("sha") or repo().rev(f"refs/hxlab/pr/{n}")
+        v["sha"] = (old.get(n, {}).get("sha") if n < 1_000_000 else None) or repo().rev(f"refs/hxlab/pr/{n}")
+    if sync.get("master") and uprs:  # units' clean-vs-master for the auto rules
+        r = repo()
+        clean = set(sync.get("clean", []))
+        clean |= {p["number"] for p in uprs if r.merge_tree(sync["master"], t[p["number"]]["sha"]).clean}
+        sync["clean"] = sorted(clean)
+        save("sync.json", sync)
     save("triage.json", {str(k): v for k, v in t.items()})
     return len(t)
 

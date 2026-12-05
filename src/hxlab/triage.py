@@ -144,4 +144,6 @@ def triage(prs: list[dict], diffs: dict[int, str], tiers: dict[int, dict]) -> di
             "commands": added_commands(diff),
             "tier": tiers.get(n, {}).get("tier"),
         }
+        if pr.get("unit"):
+            out[n].update(unit=True, competes_with=pr.get("competes_with", []), depends_on=pr.get("depends_on"))
     return out

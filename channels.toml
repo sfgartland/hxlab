@@ -27,6 +27,7 @@ parent = "next"
 policy = "liberal"
 tiers = ["stretch"]
 kinds = ["code-feature", "code-refactor", "code-fix", "other"]
+units = true  # fork feature units (hxlab split <fork>)
 
 [channel.steel]
 parent = "next"

@@ -18,6 +18,7 @@ class Channel:
     exclude: list[int] = field(default_factory=list)
     auto: bool = False
     base: str = "master"
+    units: bool = False  # take fork feature units (otherwise only units named in prs)
 
 
 def load_channels(default: Path, override: Path | None) -> dict[str, Channel]:
@@ -74,6 +75,8 @@ def select(ch: Channel, triaged: dict[int, dict], approved: dict[int, str], clea
     picked = []
     for n, t in triaged.items():
         if n in taken or n in ch.exclude or t["tier"] == "skip":
+            continue
+        if t.get("unit") and not (ch.units or n in ch.prs):
             continue
         if t["sensitive"] and approved.get(n) != t.get("sha"):  # approval pins one head commit
             continue

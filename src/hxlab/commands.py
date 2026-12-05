@@ -346,3 +346,38 @@ def _channels(args):
 
 p = register("channels", "List every channel: parent, policy, PRs, last stack, builds, pending approvals.")
 p.set_defaults(func=_channels)
+
+
+def _split(args):
+    from hxlab import split
+
+    units = split.split_fork(args.fork, use_agent=not args.no_agent)
+    state.retriage()
+    for u in units.values():
+        dep = f" (needs #{u['depends_on']})" if u["depends_on"] else ""
+        comp = f" competes with {' '.join('#' + str(n) for n in u['competes_with'])}" if u["competes_with"] else ""
+        print(f"  #{u['id']} {u['status']:11} {u['title'][:60]}{dep}{comp}")
+
+
+p = register("split", "Split an approved fork into features that behave like PRs (one agent session).")
+p.add_argument("fork")
+p.add_argument("--no-agent", action="store_true", help="one feature per commit instead of asking the agent")
+p.set_defaults(func=lambda a: _locked(_split, a))
+
+
+def _forks(args):
+    from hxlab import pipeline
+
+    heads = (state.load("sync.json") or {}).get("forks", {})
+    ok = pipeline.approved_forks()
+    units = state.load("units.json", {})
+    for name, f in pipeline.load_forks().items():
+        head = heads.get(name)
+        status = "not synced" if not head else ("approved" if ok.get(name) == head else
+                                                "new commits; re-approve" if name in ok else "needs approval")
+        n_units = sum(1 for u in units.values() if u["fork"] == name and u["status"] == "built")
+        print(f"  {name:9} {status:24} units {n_units:3}  {','.join(f.mode):14} {f.about[:60]}")
+
+
+p = register("forks", "List followed forks, their approval state and feature units.")
+p.set_defaults(func=_forks)

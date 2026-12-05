@@ -41,7 +41,8 @@ def prompt(pr: dict, kind: str, detail, cap: int) -> str:
                                      body=_quote((pr.get("body") or "")[:4000]))
 
 
-def command(wt: Path, text: str) -> list[str]:
+def command(wt: Path, text: str, tools: str = "Read,Edit,Write,Grep,Glob,Bash", allowed: list[str] | None = None,
+            budget: str = BUDGET_USD) -> list[str]:
     """claude -p inside bwrap: only the worktree and hxlab's build caches are writable, /run and /tmp are
     empty, the environment is an allowlist, project/user settings and customizations are ignored, and the
     only command it may run is `hxlab sandbox-check`."""
@@ -64,10 +65,12 @@ def command(wt: Path, text: str) -> list[str]:
         if k in os.environ:
             box += ["--setenv", k, os.environ[k]]
     box += ["--chdir", str(wt)]
+    allowed = TOOLS if allowed is None else allowed
     return box + ["claude", "-p", text, "--output-format", "json", "--safe-mode", "--setting-sources", "",
-                  "--tools", "Read,Edit,Write,Grep,Glob,Bash", "--permission-mode", "dontAsk",
-                  "--allowedTools", *TOOLS, "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-                  "--max-budget-usd", BUDGET_USD, "--no-session-persistence"]
+                  "--tools", tools, "--permission-mode", "dontAsk",
+                  *(["--allowedTools", *allowed] if allowed else []),
+                  "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+                  "--max-budget-usd", budget, "--no-session-persistence"]
 
 
 def resolve(wt: Path, pr: dict, kind: str, detail, cap: int, channel: str = "") -> Resolution:
