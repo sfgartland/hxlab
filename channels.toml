@@ -1,0 +1,43 @@
+# Channel tree. Each channel = parent + the PRs it selects + an agent-write policy.
+# Curated PRs (tiers.toml) are placed by tier; uncurated ones by kind, and with auto = true only if they
+# pass the auto rule (clean vs master, not draft, no requested changes, <= max_size lines,
+# no default-keymap change, not sensitive). Sensitive PRs need `hxlab approve <N>`.
+
+[channel.stable]
+base = "release"
+
+[channel.master]
+base = "master"
+
+[channel.fixes]
+parent = "master"
+policy = "strict"
+kinds = ["code-fix", "language", "theme"]
+
+[channel.next]
+parent = "fixes"
+policy = "adaptive"
+tiers = ["ready", "core"]
+kinds = ["code-feature", "code-refactor"]
+auto = true
+
+[channel.edge]
+parent = "next"
+policy = "liberal"
+tiers = ["stretch"]
+kinds = ["code-feature", "code-refactor", "code-fix", "other"]
+
+[channel.steel]
+parent = "next"
+policy = "adaptive"
+prs = [8675]
+
+[channel.writing]
+parent = "next"
+policy = "adaptive"
+prs = [15910, 9360, 16453, 16373, 14424, 15907]
+
+[channel.mine]
+parent = "next"
+policy = "adaptive"
+prs = []
