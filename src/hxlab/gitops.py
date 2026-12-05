@@ -1,0 +1,100 @@
+"""Git operations on hxlab's own bare clone of Helix."""
+import contextlib
+import shutil
+import subprocess
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+UPSTREAM = "https://github.com/helix-editor/helix"
+IDENTITY = ["-c", "user.name=hxlab", "-c", "user.email=hxlab@localhost"]
+
+
+class GitError(Exception):
+    pass
+
+
+@dataclass
+class MergeResult:
+    clean: bool
+    tree: str
+    conflicts: list[str] = field(default_factory=list)
+
+
+class Repo:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.work_root = self.path.parent / "work"
+
+    def git(self, *args: str, check: bool = True, cwd: Path | None = None) -> subprocess.CompletedProcess:
+        cmd = ["git", *IDENTITY, "-C", str(cwd or self.path), *args]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if check and r.returncode != 0:
+            raise GitError(f"git {' '.join(args)}: {r.stderr.strip()}")
+        return r
+
+    def ensure_clone(self, url: str = UPSTREAM, reference: Path | None = None) -> None:
+        if (self.path / "HEAD").exists():
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        cmd = ["git", "clone", "--bare", "--quiet"]
+        if reference:
+            cmd += ["--reference-if-able", str(reference), "--dissociate"]
+        r = subprocess.run([*cmd, url, str(self.path)], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise GitError(f"clone failed: {r.stderr.strip()}")
+        self.git("config", "rerere.enabled", "true")
+        self.git("config", "rerere.autoUpdate", "true")
+
+    def fetch_master(self) -> str:
+        self.git("fetch", "--quiet", "origin", "+refs/heads/master:refs/hxlab/master", "--tags")
+        return self.rev("refs/hxlab/master")
+
+    def fetch_prs(self, numbers: list[int], batch: int = 200) -> set[int]:
+        nums = list(numbers)
+        for i in range(0, len(nums), batch):
+            specs = [f"+refs/pull/{n}/head:refs/hxlab/pr/{n}" for n in nums[i:i + batch]]
+            r = self.git("fetch", "--quiet", "origin", *specs, check=False)
+            if r.returncode != 0:  # a missing ref fails the batch; retry one by one
+                for s in specs:
+                    self.git("fetch", "--quiet", "origin", s, check=False)
+        return {n for n in nums if self.rev(f"refs/hxlab/pr/{n}")}
+
+    def rev(self, ref: str) -> str | None:
+        r = self.git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False)
+        return r.stdout.strip() or None
+
+    def merge_tree(self, base: str, ref: str) -> MergeResult:
+        r = self.git("merge-tree", "--write-tree", "--name-only", "--no-messages", base, ref, check=False)
+        lines = r.stdout.strip().split("\n")
+        if r.returncode == 0:
+            return MergeResult(True, lines[0])
+        if r.returncode == 1:
+            return MergeResult(False, lines[0], [l for l in lines[1:] if l])
+        raise GitError(f"merge-tree {base} {ref}: {r.stderr.strip()}")
+
+    def commit(self, tree: str, parents: list[str], msg: str) -> str:
+        args = ["commit-tree", tree, "-m", msg]
+        for p in parents:
+            args += ["-p", p]
+        return self.git(*args).stdout.strip()
+
+    def diff(self, base: str, ref: str) -> str:
+        return self.git("diff", f"{base}...{ref}", check=False).stdout
+
+    @contextlib.contextmanager
+    def worktree(self, commit: str):
+        self.work_root.mkdir(parents=True, exist_ok=True)
+        wt = Path(tempfile.mkdtemp(prefix="wt-", dir=self.work_root))
+        self.git("worktree", "add", "--quiet", "--detach", "--force", str(wt), commit)
+        try:
+            yield wt
+        finally:
+            self.git("worktree", "remove", "--force", str(wt), check=False)
+            shutil.rmtree(wt, ignore_errors=True)
+            self.git("worktree", "prune", check=False)
+
+    def agent_lines(self, merge_commit: str) -> int:
+        """Lines in a merge result that exist in neither parent (combined diff `++` lines)."""
+        out = self.git("show", "--cc", "--format=", merge_commit).stdout
+        return sum(1 for l in out.splitlines() if l.startswith("++") and not l.startswith("+++"))
