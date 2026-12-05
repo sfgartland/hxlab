@@ -63,11 +63,37 @@ def _cached(name: str, base: str, prs: list[int], pins: dict[int, str]) -> Stack
     return res
 
 
+RETRYABLE = ("conflict", "breaks build", "agent wrote")
+
+
+def retry_candidates(ancestors: list[tuple[str, StackResult]], policy: str) -> list[int]:
+    """PRs an ancestor with a stricter policy dropped that this channel's policy might still merge."""
+    out = []
+    for anc_policy, res in ancestors:
+        if stack.CAPS[policy] <= stack.CAPS[anc_policy]:
+            continue
+        out += [n for n, why in res.dropped.items() if why.startswith(RETRYABLE) and n not in out]
+    return sorted(out)
+
+
+def resolve_channel(name: str, chans: dict) -> None:
+    """Add an on-demand pr-N channel; reject unknown names with a message."""
+    from hxlab.cli import UserError
+
+    if name in chans:
+        return
+    if name.startswith("pr-"):
+        if not name[3:].isdigit():
+            raise UserError(f"{name!r} is not a PR channel; use pr-<number>, e.g. pr-13133")
+        chans[name] = channels.pr_channel(int(name[3:]))
+        return
+    raise UserError(f"unknown channel {name!r}; channels: {', '.join(sorted(chans))}, or pr-<number>")
+
+
 def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fresh: bool = False,
                   agent_limit: int = 20) -> tuple[StackResult, list[channels.Channel]]:
     chans = load_channels()
-    if name.startswith("pr-") and name not in chans:
-        chans[name] = channels.pr_channel(int(name[3:]))
+    resolve_channel(name, chans)
     lin = channels.lineage(name, chans)
     repo = state.repo()
     sync = state.load("sync.json")
@@ -85,12 +111,15 @@ def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fres
     head = sync["master"]
     res = StackResult(base=head, head=head)
     taken: set[int] = set()
+    ancestors: list[tuple[str, StackResult]] = []
     for ch in lin:
         if ch.parent is None:
             head = latest_release(repo) if ch.base == "release" else sync["master"]
             res = StackResult(base=head, head=head)
             continue
         prs = channels.select(ch, triaged, ok, clean, taken)
+        retry = [n for n in retry_candidates(ancestors, ch.policy) if n not in prs and n in triaged]
+        prs = channels.merge_order(prs + retry, triaged)
         cached = None if (fresh and ch.name == name) else _cached(ch.name, head, prs, pins)
         if cached:
             log(f"{ch.name}: up to date ({len(cached.merged)} PRs)")
@@ -107,6 +136,7 @@ def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fres
             else:
                 _save(ch.name, res, prs, pins, repo)
             log(f"{ch.name}: builds with {len(res.merged)} PRs ({len(res.dropped)} dropped)")
-        taken |= set(prs)
+        taken |= {n for n, _ in res.merged}
+        ancestors.append((ch.policy, res))
         head = res.head
     return res, lin

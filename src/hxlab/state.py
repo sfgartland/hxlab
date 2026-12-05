@@ -39,7 +39,7 @@ def sync(reference: Path | None, fetch=None) -> dict:
     r.ensure_clone(reference=reference)
     master = r.fetch_master()
     prs = (fetch or gh.fetch_open_prs)()
-    have = r.fetch_prs([p["number"] for p in prs])
+    have, stale = r.fetch_prs_report([p["number"] for p in prs])
     diffs_dir = paths.data_dir() / "diffs"
     diffs_dir.mkdir(exist_ok=True)
     diffs, heads, clean = {}, {}, []
@@ -57,8 +57,9 @@ def sync(reference: Path | None, fetch=None) -> dict:
         t["sha"] = heads[n]
     save("prs.json", prs)
     save("triage.json", {str(k): v for k, v in triaged.items()})
-    save("sync.json", {"master": master, "clean": sorted(clean), "missing": sorted({p["number"] for p in prs} - have)})
-    return {"master": master, "prs": len(prs), "fetched": len(have), "clean": len(clean)}
+    save("sync.json", {"master": master, "clean": sorted(clean), "stale": sorted(stale),
+                       "missing": sorted({p["number"] for p in prs} - have)})
+    return {"master": master, "prs": len(prs), "fetched": len(have), "clean": len(clean), "stale": len(stale)}
 
 
 def retriage() -> int:

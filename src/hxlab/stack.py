@@ -136,10 +136,11 @@ def verify(repo: Repo, res: StackResult, policy: str, check: Check, resolver: Re
         fixed = _try_fix(repo, res.chain[i], n, err_i, policy, resolver, res.agent_lines.get(n, 0), check)
         prefix_merged = res.merged[:i]
         prefix_chain = res.chain[:i]
+        prefix_agent = {m: res.agent_lines[m] for m, _ in res.merged[:i] if m in res.agent_lines}
         if fixed:
             commit, lines = fixed
             prefix_merged, prefix_chain = res.merged[: i + 1], prefix_chain + [commit]
-            res.agent_lines[n] = res.agent_lines.get(n, 0) + lines
+            prefix_agent[n] = res.agent_lines.get(n, 0) + lines
         else:
             res.dropped[n] = "breaks build: " + _first_error(err_i)
         start = prefix_chain[-1] if prefix_chain else res.base
@@ -147,8 +148,11 @@ def verify(repo: Repo, res: StackResult, policy: str, check: Check, resolver: Re
         tail = build_stack(repo, start, rest, policy, resolver, pins=dict(res.merged))
         res = StackResult(
             base=res.base, head=tail.head, merged=prefix_merged + tail.merged, chain=prefix_chain + tail.chain,
-            dropped={**res.dropped, **tail.dropped}, agent_lines={**res.agent_lines, **tail.agent_lines},
+            dropped={**res.dropped, **tail.dropped},
+            agent_lines={},
         )
+        kept = {m for m, _ in res.merged}
+        res.agent_lines = {m: v for m, v in {**prefix_agent, **tail.agent_lines}.items() if m in kept}
 
 
 def _try_fix(repo, commit, n, err, policy, resolver, used, check):

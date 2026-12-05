@@ -15,6 +15,8 @@ def _sync(args):
     info = state.sync(Path(args.reference).expanduser() if args.reference else None)
     print(f"master {info['master'][:9]}: {info['prs']} open PRs, {info['fetched']} fetched, "
           f"{info['clean']} merge cleanly into master")
+    if info.get("stale"):
+        print(f"warning: {info['stale']} PRs could not be re-fetched; their local copies may be out of date")
 
 
 p = register("sync", "Fetch upstream master and all open pull requests, then triage them.")
@@ -62,10 +64,10 @@ p = register("sandbox-check", "Run cargo check on the current directory inside t
 p.set_defaults(func=_sandbox_check)
 
 
-def _build_channel(name: str, use_agent: bool, fresh: bool = False):
+def _build_channel(name: str, use_agent: bool, fresh: bool = False, agent_limit: int = 20):
     from hxlab import build, pipeline
 
-    res, lin = pipeline.stack_channel(name, use_agent=use_agent, fresh=fresh)
+    res, lin = pipeline.stack_channel(name, use_agent=use_agent, fresh=fresh, agent_limit=agent_limit)
     titles = {p["number"]: p["title"] for p in state.load("prs.json", [])}
     d = build.build(name, res, lin[-1].parent, titles)
     print(f"{name}: installed {d.name} ({len(res.merged)} PRs, {len(res.dropped)} dropped)")
@@ -75,7 +77,7 @@ def _build(args):
     from hxlab import build
 
     try:
-        _build_channel(args.channel, not args.no_agent, args.fresh)
+        _build_channel(args.channel, not args.no_agent, args.fresh, args.agent_limit)
     except build.BuildError as e:
         raise UserError(str(e))
 
@@ -84,6 +86,7 @@ p = register("build", "Stack (if needed) and build a channel; keeps the last 3 b
 p.add_argument("channel")
 p.add_argument("--no-agent", action="store_true")
 p.add_argument("--fresh", action="store_true")
+p.add_argument("--agent-limit", type=int, default=20, help="max resolver-agent calls this run (default 20)")
 p.set_defaults(func=lambda a: _locked(_build, a))
 
 
@@ -95,7 +98,7 @@ def _up(args):
     failed = []
     for ch in args.channels:
         try:
-            _build_channel(ch, not args.no_agent)
+            _build_channel(ch, not args.no_agent, agent_limit=args.agent_limit)
         except (build.BuildError, Exception) as e:  # one channel failing must not stop the others
             print(f"{ch}: failed: {e}")
             failed.append(ch)
@@ -106,6 +109,7 @@ p = register("up", "Sync, then stack and build the given channels (default: fixe
 p.add_argument("channels", nargs="*", default=["fixes", "next"])
 p.add_argument("--no-sync", action="store_true")
 p.add_argument("--no-agent", action="store_true")
+p.add_argument("--agent-limit", type=int, default=20, help="max resolver-agent calls per channel (default 20)")
 p.add_argument("--reference", help="local Helix checkout to borrow git objects from on first sync")
 p.set_defaults(func=lambda a: _locked(_up, a))
 

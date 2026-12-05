@@ -17,6 +17,7 @@ def summary(events: list[dict], manifests: dict[tuple[str, str], dict], commands
     channels = defaultdict(lambda: {"sessions": 0, "crashes": 0, "abnormal_exits": 0, "feedback": []})
     prs = defaultdict(lambda: {"sessions": 0, "crash_sessions": 0, "commands": {}})
     owner = {c: n for n, cmds in commands_by_pr.items() for c in cmds}
+    crashed: set[tuple] = set()
     for e in events:
         ch, b = e.get("ch", ""), e.get("b", "")
         in_build = [p["n"] for p in manifests.get((ch, b), {}).get("prs", [])]
@@ -26,6 +27,10 @@ def summary(events: list[dict], manifests: dict[tuple[str, str], dict], commands
             for n in in_build:
                 prs[n]["sessions"] += 1
         elif kind == "panic":
+            session = (ch, b, e.get("pid"))
+            if session in crashed:
+                continue  # several panics (threads) in one session are one crash
+            crashed.add(session)
             channels[ch]["crashes"] += 1
             for n in in_build:
                 prs[n]["crash_sessions"] += 1

@@ -29,9 +29,14 @@ def resolve(spec: str) -> Path:
         raise UserError(f"channel {channel!r} has no builds. Channels with builds: {have}")
     if not build_id:
         return found[-1]
-    for b in found:
-        if b.name == build_id or b.name.startswith(build_id):
-            return b
+    exact = [b for b in found if b.name == build_id]
+    if exact:
+        return exact[0]
+    prefixed = [b for b in found if b.name.startswith(build_id)]
+    if len(prefixed) > 1:
+        raise UserError(f"{build_id!r} matches several {channel} builds: {', '.join(b.name for b in prefixed)}")
+    if prefixed:
+        return prefixed[0]
     raise UserError(f"{channel} has no build {build_id!r}. Builds: {', '.join(b.name for b in found)}")
 
 
@@ -85,14 +90,15 @@ if [ ! -x "$d/bin/hx" ]; then
     echo "hxlab: no active build; run 'hxlab use <channel>'" >&2
     exit 1
 fi
-export HELIX_RUNTIME="$d/runtime"
+b=$(readlink -f "$d")  # the build that runs, even if `hxlab use` switches meanwhile
+export HELIX_RUNTIME="$b/runtime"
 export HXLAB_LOG="${{HXLAB_LOG:-usage}}"
-"$d/bin/hx" "$@"
+"$b/bin/hx" "$@"
 code=$?
 if [ "$code" -ge 128 ] && [ "$HXLAB_LOG" != off ]; then
-    log="{logdir}/$(date +%Y-%m).jsonl"
-    build=$(basename "$(readlink -f "$d")")
-    channel=$(basename "$(dirname "$(readlink -f "$d")")")
+    log="{logdir}/$(date -u +%Y-%m).jsonl"
+    build=$(basename "$b")
+    channel=$(basename "$(dirname "$b")")
     printf '{{"t":%s,"ev":"exit","ch":"%s","b":"%s","code":%s}}\\n' "$(date +%s)" "$channel" "$build" "$code" >> "$log"
 fi
 exit "$code"

@@ -52,7 +52,7 @@ def test_rejected_config_refuses_without_force():
 def test_shim_exports_the_active_runtime():
     shim = switch.write_shim()
     text = shim.read_text()
-    assert 'HELIX_RUNTIME="$d/runtime"' in text and os.access(shim, os.X_OK)
+    assert 'HELIX_RUNTIME="$b/runtime"' in text and os.access(shim, os.X_OK)
 
 
 def test_failed_install_leaves_nothing_and_keeps_current(tmp_path):

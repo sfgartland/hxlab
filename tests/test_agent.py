@@ -48,7 +48,7 @@ def test_rationale_is_saved(tmp_path, monkeypatch):
     fake_claude(tmp_path, monkeypatch,
                 'printf "A\\n" > a.txt\necho \'{"result":"took ours"}\'\n')
     agent.resolve(conflicted(tmp_path), PR, "conflict", ["a.txt"], cap=60)
-    saved = (tmp_path / "data" / "hxlab" / "resolutions" / "7-conflict.md").read_text()
+    saved = next((tmp_path / "data" / "hxlab" / "resolutions" / "_").glob("7-conflict-*.md")).read_text()
     assert "took ours" in saved
 
 

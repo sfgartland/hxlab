@@ -70,13 +70,13 @@ def command(wt: Path, text: str) -> list[str]:
                   "--max-budget-usd", BUDGET_USD, "--no-session-persistence"]
 
 
-def resolve(wt: Path, pr: dict, kind: str, detail, cap: int) -> Resolution:
+def resolve(wt: Path, pr: dict, kind: str, detail, cap: int, channel: str = "") -> Resolution:
     try:
         r = subprocess.run(command(wt, prompt(pr, kind, detail, cap)), cwd=wt, capture_output=True, text=True,
                            timeout=1800)
     except (OSError, subprocess.TimeoutExpired) as e:
         res = Resolution(ok=False, rationale=f"agent did not run: {e}")
-        _save(pr["number"], kind, res, [])
+        _save(pr["number"], kind, res, [], channel)
         return res
     try:
         out = json.loads(r.stdout)
@@ -85,7 +85,7 @@ def resolve(wt: Path, pr: dict, kind: str, detail, cap: int) -> Resolution:
     rationale = str(out.get("result", "")).strip()
     markers = _files_with_markers(wt, detail if kind == "conflict" else None)
     res = Resolution(ok=r.returncode == 0 and not markers, rationale=rationale, cost_usd=out.get("total_cost_usd"))
-    _save(pr["number"], kind, res, markers)
+    _save(pr["number"], kind, res, markers, channel)
     return res
 
 
@@ -99,17 +99,24 @@ def _files_with_markers(wt: Path, files) -> list[str]:
     return bad
 
 
-def _save(n: int, kind: str, res: Resolution, markers: list[str]) -> None:
-    d = paths.data_dir() / "resolutions"
-    d.mkdir(exist_ok=True)
+def _save(n: int, kind: str, res: Resolution, markers: list[str], channel: str = "") -> None:
+    import time
+
+    d = paths.data_dir() / "resolutions" / (channel or "_")
+    d.mkdir(parents=True, exist_ok=True)
     status = "accepted" if res.ok else f"rejected (markers left in {', '.join(markers)})" if markers else "rejected"
-    (d / f"{n}-{kind}.md").write_text(f"# #{n} {kind}: {status}\n\ncost: {res.cost_usd}\n\n{res.rationale}\n")
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    path = d / f"{n}-{kind}-{stamp}.md"
+    i = 1
+    while path.exists():
+        path, i = d / f"{n}-{kind}-{stamp}-{i}.md", i + 1
+    path.write_text(f"# #{n} {kind}: {status}\n\ncost: {res.cost_usd}\n\n{res.rationale}\n")
 
 
-def resolver_for(prs_by_number: dict[int, dict]):
+def resolver_for(prs_by_number: dict[int, dict], channel: str = ""):
     """Adapter with the signature stack.py expects; run.state counts agent errors (not cacheable)."""
     def run(wt, n, kind, detail, cap) -> bool:
-        res = resolve(wt, prs_by_number.get(n, {"number": n}), kind, detail, cap)
+        res = resolve(wt, prs_by_number.get(n, {"number": n}), kind, detail, cap, channel)
         if res.rationale.startswith("agent did not run"):
             run.state["errors"] += 1
         return res.ok

@@ -60,6 +60,19 @@ class Repo:
                     self.git("fetch", "--quiet", "origin", s, check=False)
         return {n for n in nums if self.rev(f"refs/hxlab/pr/{n}")}
 
+    def fetch_prs_report(self, numbers: list[int]) -> tuple[set[int], set[int]]:
+        """(PRs with a local ref, PRs whose fetch failed so the local ref may be out of date)."""
+        nums = list(numbers)
+        stale = set()
+        for i in range(0, len(nums), 200):
+            specs = [f"+refs/pull/{n}/head:refs/hxlab/pr/{n}" for n in nums[i:i + 200]]
+            if self.git("fetch", "--quiet", "origin", *specs, check=False).returncode != 0:
+                for n, s in zip(nums[i:i + 200], specs):
+                    if self.git("fetch", "--quiet", "origin", s, check=False).returncode != 0:
+                        stale.add(n)
+        have = {n for n in nums if self.rev(f"refs/hxlab/pr/{n}")}
+        return have, stale & have
+
     def rev(self, ref: str) -> str | None:
         r = self.git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False)
         return r.stdout.strip() or None

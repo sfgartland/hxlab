@@ -43,7 +43,7 @@ def skipped_lines() -> int:
 
 
 def append(event: dict) -> None:
-    path = paths.log_dir() / time.strftime("%Y-%m.jsonl")
+    path = paths.log_dir() / time.strftime("%Y-%m.jsonl", time.gmtime())  # UTC, like the probe
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
     try:
         os.write(fd, (json.dumps(event) + "\n").encode())  # one write per line
