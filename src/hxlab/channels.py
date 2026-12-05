@@ -75,7 +75,7 @@ def select(ch: Channel, triaged: dict[int, dict], approved: dict[int, str], clea
     for n, t in triaged.items():
         if n in taken or n in ch.exclude or t["tier"] == "skip":
             continue
-        if t["sensitive"] and n not in approved:
+        if t["sensitive"] and approved.get(n) != t.get("sha"):  # approval pins one head commit
             continue
         if _wants(ch, t, clean):
             picked.append(n)

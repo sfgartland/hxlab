@@ -2,8 +2,13 @@
 import json
 from pathlib import Path
 
-from hxlab import state
+from hxlab import lock, state
 from hxlab.cli import UserError, register
+
+
+def _locked(fn, args):
+    with lock.locked():
+        return fn(args)
 
 
 def _sync(args):
@@ -14,7 +19,7 @@ def _sync(args):
 
 p = register("sync", "Fetch upstream master and all open pull requests, then triage them.")
 p.add_argument("--reference", help="an existing local Helix checkout to borrow git objects from")
-p.set_defaults(func=_sync)
+p.set_defaults(func=lambda a: _locked(_sync, a))
 
 
 def _triage(args):
@@ -22,7 +27,7 @@ def _triage(args):
 
 
 p = register("triage", "Re-triage the synced PRs (after editing tiers.toml); no network.")
-p.set_defaults(func=_triage)
+p.set_defaults(func=lambda a: _locked(_triage, a))
 
 
 def _stack(args):
@@ -39,7 +44,7 @@ p.add_argument("channel")
 p.add_argument("--no-agent", action="store_true", help="never call the resolver agent (drop instead)")
 p.add_argument("--fresh", action="store_true", help="restack this channel even if nothing changed")
 p.add_argument("--agent-limit", type=int, default=20, help="max resolver-agent calls this run (default 20)")
-p.set_defaults(func=_stack)
+p.set_defaults(func=lambda a: _locked(_stack, a))
 
 
 def _sandbox_check(args):
@@ -79,7 +84,7 @@ p = register("build", "Stack (if needed) and build a channel; keeps the last 3 b
 p.add_argument("channel")
 p.add_argument("--no-agent", action="store_true")
 p.add_argument("--fresh", action="store_true")
-p.set_defaults(func=_build)
+p.set_defaults(func=lambda a: _locked(_build, a))
 
 
 def _up(args):
@@ -102,7 +107,7 @@ p.add_argument("channels", nargs="*", default=["fixes", "next"])
 p.add_argument("--no-sync", action="store_true")
 p.add_argument("--no-agent", action="store_true")
 p.add_argument("--reference", help="local Helix checkout to borrow git objects from on first sync")
-p.set_defaults(func=_up)
+p.set_defaults(func=lambda a: _locked(_up, a))
 
 
 def _list(args):

@@ -77,8 +77,17 @@ def maturity(pr: dict) -> int:
     return m
 
 
+SENSITIVE_SUFFIXES = ("Cargo.toml", "build.rs", "rust-toolchain.toml")
+SENSITIVE_PREFIXES = (".cargo/", ".claude/")
+SENSITIVE_NAMES = ("CLAUDE.md", "AGENTS.md")
+
+
+def is_sensitive_path(f: str) -> bool:
+    return f.endswith(SENSITIVE_SUFFIXES) or f.startswith(SENSITIVE_PREFIXES) or f.split("/")[-1] in SENSITIVE_NAMES
+
+
 def is_sensitive(pr: dict, diff: str) -> bool:
-    if any(f.endswith(("Cargo.toml", "build.rs", "rust-toolchain.toml")) for f in _files(pr)):
+    if any(is_sensitive_path(f) for f in _files(pr)):
         return True
     return bool(SENSITIVE_CODE.search(diff))
 

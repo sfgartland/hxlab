@@ -20,7 +20,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         return args.func(args) or 0
-    except UserError as e:
+    except Exception as e:  # hxlab's own errors are messages for the person, not tracebacks
+        if not (isinstance(e, UserError) or type(e).__module__.startswith("hxlab.")):
+            raise
         print(f"hxlab: {e}", file=sys.stderr)
         return 1
 

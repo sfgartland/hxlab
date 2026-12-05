@@ -44,7 +44,7 @@ class Repo:
         if r.returncode != 0:
             raise GitError(f"clone failed: {r.stderr.strip()}")
         self.git("config", "rerere.enabled", "true")
-        self.git("config", "rerere.autoUpdate", "true")
+        self.git("config", "rerere.autoUpdate", "false")  # replayed resolutions must stay visible
 
     def fetch_master(self) -> str:
         self.git("fetch", "--quiet", "origin", "+refs/heads/master:refs/hxlab/master", "--tags")
@@ -105,6 +105,21 @@ class Repo:
             self.git("checkout", "--quiet", "--detach", "--force", commit, cwd=wt)
             self.git("clean", "-fdxq", cwd=wt)
         return wt
+
+    def agent_changes(self, merge_commit: str, exclude: list[str] = ()) -> dict[str, int]:
+        """Per file, lines the merge added or removed relative to both parents (`++`/`--` in the combined
+        diff): what whoever resolved the merge wrote, as opposed to what either side brought."""
+        spec = ["--", "."] + [f":(exclude){f}" for f in exclude]
+        out = self.git("show", "--cc", "--format=", merge_commit, *spec).stdout
+        changes: dict[str, int] = {}
+        current = None
+        for l in out.splitlines():
+            if l.startswith("diff --cc ") or l.startswith("diff --combined "):
+                current = l.split(" ", 2)[2]
+            elif current and ((l.startswith("++") and not l.startswith("+++ ")) or
+                              (l.startswith("--") and not l.startswith("--- "))):
+                changes[current] = changes.get(current, 0) + 1
+        return changes
 
     def agent_lines(self, merge_commit: str, paths: list[str] | None = None) -> int:
         """Lines in a merge result that exist in neither parent (combined diff `++` lines)."""

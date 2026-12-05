@@ -2,7 +2,7 @@
 from dataclasses import dataclass, field
 from typing import Callable
 
-from hxlab import resolve
+from hxlab import resolve, triage
 from hxlab.gitops import Repo
 
 CAPS = {"strict": 0, "adaptive": 60, "liberal": 400}
@@ -49,24 +49,63 @@ def build_stack(repo: Repo, parent_head: str, prs: list[int], policy: str,
     return res
 
 
+def _has_markers(path) -> bool:
+    try:
+        return any(l.startswith(("<<<<<<< ", ">>>>>>> ")) for l in path.read_text(errors="replace").splitlines())
+    except (FileNotFoundError, IsADirectoryError):
+        return False
+
+
+def _rr_snapshot(repo) -> dict[str, bool]:
+    rr = repo.path / "rr-cache"
+    return {d.name: (d / "postimage").exists() for d in rr.iterdir()} if rr.is_dir() else {}
+
+
+def _rr_forget(repo, before: dict[str, bool]) -> None:
+    """Remove resolutions recorded since `before`, so a rejected resolution is never replayed."""
+    import shutil
+
+    rr = repo.path / "rr-cache"
+    if not rr.is_dir():
+        return
+    for d in rr.iterdir():
+        if d.name not in before:
+            shutil.rmtree(d, ignore_errors=True)
+        elif not before[d.name]:
+            (d / "postimage").unlink(missing_ok=True)
+
+
 def _merge_with_resolution(repo, head, n, sha, policy, resolver):
     cap = CAPS[policy]
+    recorded = _rr_snapshot(repo)
     with repo.worktree(head) as wt:
-        repo.git("merge", "--no-ff", "--no-commit", sha, cwd=wt, check=False)
-        unresolved = repo.git("diff", "--name-only", "--diff-filter=U", cwd=wt).stdout.split()
-        unresolved = resolve.mechanical(repo, wt, unresolved)
-        agent_files = list(unresolved)
-        if unresolved:
+        repo.git("-c", "rerere.autoUpdate=false", "merge", "--no-ff", "--no-commit", sha, cwd=wt, check=False)
+        conflicted = repo.git("diff", "--name-only", "--diff-filter=U", cwd=wt).stdout.split()
+        left = resolve.mechanical(repo, wt, conflicted)
+        mechanical = [f for f in conflicted if f not in left]
+        marked = [f for f in left if _has_markers(wt / f)]
+        replayed = [f for f in left if f not in marked]  # rerere wrote an earlier agent resolution
+        if marked:
             if cap == 0 or resolver is None:
-                return None, "conflict: " + ", ".join(unresolved)
-            if not resolver(wt, n, "conflict", unresolved, cap):
-                return None, "conflict: agent could not resolve " + ", ".join(unresolved)
-            repo.git("add", "-A", cwd=wt)
+                return None, "conflict: " + ", ".join(marked)
+            if not resolver(wt, n, "conflict", marked, cap):
+                return None, "conflict: agent could not resolve " + ", ".join(marked)
+        repo.git("add", "-A", cwd=wt)
         repo.git("commit", "-q", "--no-edit", "-m", f"merge #{n}", cwd=wt)
         commit = repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip()
-    agent = repo.agent_lines(commit, agent_files) if agent_files else 0
-    if agent > cap:
-        return None, f"agent wrote {agent} lines (cap {cap})"
+    if not (marked or replayed):
+        return commit, 0
+    changes = repo.agent_changes(commit, exclude=mechanical)
+    agent = sum(changes.values())
+    sensitive = sorted(f for f in changes if triage.is_sensitive_path(f))
+    reason = None
+    if sensitive:
+        reason = "agent changed sensitive path " + ", ".join(sensitive)
+    elif agent > cap:
+        reason = f"agent wrote {agent} lines (cap {cap})" + (" (recorded resolution)" if replayed and not marked else "")
+    if reason:
+        _rr_forget(repo, recorded)
+        return None, reason
     return commit, agent
 
 
@@ -94,7 +133,7 @@ def verify(repo: Repo, res: StackResult, policy: str, check: Check, resolver: Re
             raise StackError("parent build fails")
         n, _ = res.merged[i]
         err_i = check(res.chain[i])[1] if i != len(res.chain) - 1 else err
-        fixed = _try_fix(repo, res.chain[i], n, err_i, policy, resolver)
+        fixed = _try_fix(repo, res.chain[i], n, err_i, policy, resolver, res.agent_lines.get(n, 0), check)
         prefix_merged = res.merged[:i]
         prefix_chain = res.chain[:i]
         if fixed:
@@ -112,9 +151,11 @@ def verify(repo: Repo, res: StackResult, policy: str, check: Check, resolver: Re
         )
 
 
-def _try_fix(repo, commit, n, err, policy, resolver):
-    cap = CAPS[policy] - 0
-    if cap == 0 or resolver is None:
+def _try_fix(repo, commit, n, err, policy, resolver, used, check):
+    """Ask the agent to make the stack compile at `commit`; accept only a fix within the PR's remaining
+    cap, touching no sensitive path, that actually passes the check."""
+    cap = CAPS[policy] - used
+    if cap <= 0 or resolver is None:
         return None
     with repo.worktree(commit) as wt:
         if not resolver(wt, n, "compile", err, cap):
@@ -124,9 +165,14 @@ def _try_fix(repo, commit, n, err, policy, resolver):
             return None
         repo.git("commit", "-q", "-m", f"hxlab: adapt #{n} to the stack", cwd=wt)
         fixed = repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip()
-    added = repo.git("diff", "--numstat", commit, fixed).stdout
-    lines = sum(int(a) for a, *_ in (l.split("\t") for l in added.splitlines()) if a.isdigit())
-    return (fixed, lines) if lines <= cap else None
+    stat = repo.git("diff", "--numstat", commit, fixed).stdout
+    rows = [l.split("\t") for l in stat.splitlines()]
+    lines = sum(int(a) + int(d) for a, d, _ in rows if a.isdigit() and d.isdigit())
+    if lines > cap or any(triage.is_sensitive_path(f) for *_, f in rows):
+        return None
+    if not check(fixed)[0]:
+        return None
+    return fixed, lines
 
 
 def _first_error(err: str) -> str:

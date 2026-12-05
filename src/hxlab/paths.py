@@ -42,3 +42,8 @@ def grammar_dir() -> Path:
 
 def target_dir() -> Path:
     return _dir(data_dir() / "target")
+
+
+def cargo_home() -> Path:
+    """hxlab's own CARGO_HOME, so sandboxed builds never write to ~/.cargo."""
+    return _dir(data_dir() / "cargo")

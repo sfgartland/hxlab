@@ -83,3 +83,9 @@ def test_command_like_lines_outside_command_files_are_ignored():
 
 def test_toolchain_change_is_sensitive():
     assert triage.is_sensitive(pr(files=["rust-toolchain.toml"]), "")
+
+
+def test_cargo_config_and_claude_dirs_are_sensitive():
+    assert triage.is_sensitive(pr(files=[".cargo/config.toml"]), "")
+    assert triage.is_sensitive(pr(files=[".claude/settings.json"]), "")
+    assert triage.is_sensitive(pr(files=["CLAUDE.md"]), "")

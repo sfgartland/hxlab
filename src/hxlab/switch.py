@@ -7,7 +7,7 @@ from pathlib import Path
 from hxlab import paths
 from hxlab.cli import UserError
 
-BAD_CONFIG = re.compile(r"Bad (language )?config: (.*)")
+BAD_CONFIG = re.compile(r"(Bad (?:language )?config: .*?)(?=\nPress <ENTER>|\Z)|(Failed to parse language config: .*)", re.S)
 
 
 def builds(channel: str) -> list[Path]:
@@ -43,12 +43,13 @@ def config_problems(build: Path) -> list[str]:
     """Start the build without a terminal; Helix prints `Bad config: …` before it needs one."""
     env = {**env_for(build), "HXLAB_LOG": "off"}
     try:
+        # A new session has no controlling terminal, so Helix can't take over the user's tty.
         r = subprocess.run([str(build / "bin/hx")], stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                           env=env, timeout=15)
+                           env=env, timeout=15, start_new_session=True)
         out = r.stderr + r.stdout
     except subprocess.TimeoutExpired as e:
         out = (e.stderr or b"").decode(errors="replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
-    return [m.group(0) for m in BAD_CONFIG.finditer(out)]
+    return [(m.group(1) or m.group(2)).strip() for m in BAD_CONFIG.finditer(out)]
 
 
 def current() -> Path | None:

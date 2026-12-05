@@ -1,34 +1,55 @@
-"""Run cargo inside bubblewrap: read-only system and home, writable worktree/target/cargo cache."""
+"""Run cargo inside bubblewrap.
+
+Writable: the worktree, hxlab's target dir and hxlab's own CARGO_HOME. Everything else is read-only;
+/run (session D-Bus, systemd user socket) and /tmp are empty; all namespaces are unshared (network only
+for `cargo fetch`), the environment is cleared to an allowlist, and the process gets a new session.
+"""
 import os
 import subprocess
 from pathlib import Path
 
 from hxlab import paths
 
+ENV_ALLOW = ("PATH", "HOME", "USER", "LANG", "LC_ALL", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN")
+RESOLVE_DIR = Path("/run/systemd/resolve")
 
-def command(args: list[str], cwd: Path, network: bool = False) -> list[str]:
-    home = Path.home()
-    cmd = [
-        "bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
-        "--bind", str(cwd), str(cwd),
-        "--bind", str(paths.target_dir()), str(paths.target_dir()),
-        "--bind", str(home / ".cargo"), str(home / ".cargo"),
-        "--die-with-parent", "--chdir", str(cwd),
-    ]
-    if network:
-        cmd += ["--bind", str(home / ".rustup"), str(home / ".rustup")]
-    else:
-        cmd += ["--unshare-net"]
-    return [*cmd, *args]
+
+def environment(extra: dict | None = None) -> dict:
+    env = {k: os.environ[k] for k in ENV_ALLOW if k in os.environ}
+    env.update({
+        "CARGO_HOME": str(paths.cargo_home()),
+        "CARGO_TARGET_DIR": str(paths.target_dir()),
+        "HELIX_DISABLE_AUTO_GRAMMAR_BUILD": "1",
+        "RUSTUP_HOME": os.environ.get("RUSTUP_HOME", str(Path.home() / ".rustup")),
+    })
+    env.update(extra or {})
+    return env
+
+
+def command(args: list[str], cwd: Path, network: bool = False, env: dict | None = None,
+            extra_binds: list[Path] = ()) -> list[str]:
+    cmd = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
+           "--tmpfs", "/run"]
+    if network and RESOLVE_DIR.is_dir():
+        cmd += ["--ro-bind", str(RESOLVE_DIR), str(RESOLVE_DIR)]  # /etc/resolv.conf points here
+    for d in (cwd, paths.target_dir(), paths.cargo_home(), *extra_binds):
+        cmd += ["--bind", str(d), str(d)]
+    cmd += ["--unshare-all"] + (["--share-net"] if network else [])
+    cmd += ["--new-session", "--die-with-parent", "--clearenv"]
+    for k, v in environment(env).items():
+        cmd += ["--setenv", k, v]
+    return [*cmd, "--chdir", str(cwd), *args]
+
+
+class FetchError(Exception):
+    """`cargo fetch` failed (network or registry): a temporary failure, not a broken build."""
 
 
 def cargo(args: list[str], cwd: Path, network: bool = False, env: dict | None = None) -> subprocess.CompletedProcess:
     """`cargo fetch` with network first, then the real command offline in the sandbox."""
-    e = {**os.environ, "CARGO_TARGET_DIR": str(paths.target_dir()), "HELIX_DISABLE_AUTO_GRAMMAR_BUILD": "1",
-         **(env or {})}
     if not network:
-        fetch = subprocess.run(command(["cargo", "fetch"], cwd, network=True), capture_output=True, text=True, env=e)
+        fetch = subprocess.run(command(["cargo", "fetch"], cwd, network=True, env=env), capture_output=True, text=True)
         if fetch.returncode != 0:
-            return fetch
+            raise FetchError("cargo fetch failed: " + " ".join(fetch.stderr.strip().splitlines()[-3:]))
         args = [*args, "--offline"] if args and args[0] == "cargo" else args
-    return subprocess.run(command(args, cwd, network), capture_output=True, text=True, env=e)
+    return subprocess.run(command(args, cwd, network, env), capture_output=True, text=True)

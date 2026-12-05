@@ -10,6 +10,10 @@ from hxlab import paths
 
 PROMPT = Path(__file__).resolve().parents[2] / "prompts" / "resolve.md"
 TOOLS = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(hxlab sandbox-check)"]
+ENV_ALLOW = ("HOME", "USER", "LANG", "LC_ALL", "TERM", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN",
+             "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "RUSTUP_HOME")
+RESOLVE_DIR = Path("/run/systemd/resolve")
+SANDBOX = True  # tests turn this off to run a fake `claude` directly
 BUDGET_USD = "2"
 
 
@@ -20,23 +24,60 @@ class Resolution:
     cost_usd: float | None = None
 
 
+def _quote(text: str) -> str:
+    """Untrusted text may not close the block it is quoted in."""
+    return text.replace("</untrusted", "<\\/untrusted")
+
+
 def prompt(pr: dict, kind: str, detail, cap: int) -> str:
     if kind == "conflict":
         task = ("Resolve the merge conflicts (marked with <<<<<<< / ======= / >>>>>>>) in: "
                 + ", ".join(detail) + ". Afterwards run `hxlab sandbox-check` and fix errors your resolution caused.")
     else:
         task = ("The build fails after merging this pull request. Adapt the code so it compiles, "
-                "keeping the pull request's behaviour. Errors:\n```\n" + str(detail)[-6000:] + "\n```")
-    return PROMPT.read_text().format(number=pr["number"], task=task, cap=cap, title=pr.get("title", ""),
-                                     body=(pr.get("body") or "")[:4000])
+                "keeping the pull request's behaviour. The compiler output:\n<untrusted-build-output>\n"
+                + _quote(str(detail)[-6000:]) + "\n</untrusted-build-output>")
+    return PROMPT.read_text().format(number=pr["number"], task=task, cap=cap, title=_quote(pr.get("title", "")),
+                                     body=_quote((pr.get("body") or "")[:4000]))
+
+
+def command(wt: Path, text: str) -> list[str]:
+    """claude -p inside bwrap: only the worktree and hxlab's build caches are writable, /run and /tmp are
+    empty, the environment is an allowlist, project/user settings and customizations are ignored, and the
+    only command it may run is `hxlab sandbox-check`."""
+    venv_bin = Path(sys.executable).parent
+    if not SANDBOX:
+        return ["claude", "-p", text, "--output-format", "json"]
+    box = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run"]
+    if RESOLVE_DIR.is_dir():
+        box += ["--ro-bind", str(RESOLVE_DIR), str(RESOLVE_DIR)]
+    for d in (wt, paths.target_dir(), paths.cargo_home()):
+        box += ["--bind", str(d), str(d)]
+    if (wt / ".claude").is_dir():
+        box += ["--tmpfs", str(wt / ".claude")]
+    for name in ("CLAUDE.md", "AGENTS.md"):
+        if (wt / name).exists():
+            box += ["--ro-bind", "/dev/null", str(wt / name)]
+    box += ["--unshare-pid", "--unshare-ipc", "--unshare-uts", "--new-session", "--die-with-parent", "--clearenv",
+            "--setenv", "PATH", f"{venv_bin}:{os.environ.get('PATH', '')}"]
+    for k in ENV_ALLOW:
+        if k in os.environ:
+            box += ["--setenv", k, os.environ[k]]
+    box += ["--chdir", str(wt)]
+    return box + ["claude", "-p", text, "--output-format", "json", "--safe-mode", "--setting-sources", "",
+                  "--tools", "Read,Edit,Write,Grep,Glob,Bash", "--permission-mode", "dontAsk",
+                  "--allowedTools", *TOOLS, "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+                  "--max-budget-usd", BUDGET_USD, "--no-session-persistence"]
 
 
 def resolve(wt: Path, pr: dict, kind: str, detail, cap: int) -> Resolution:
-    cmd = ["claude", "-p", prompt(pr, kind, detail, cap), "--output-format", "json",
-           "--allowedTools", *TOOLS, "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-           "--max-budget-usd", BUDGET_USD, "--no-session-persistence"]
-    env = {**os.environ, "PATH": f"{Path(sys.executable).parent}:{os.environ.get('PATH', '')}"}
-    r = subprocess.run(cmd, cwd=wt, capture_output=True, text=True, timeout=1800, env=env)
+    try:
+        r = subprocess.run(command(wt, prompt(pr, kind, detail, cap)), cwd=wt, capture_output=True, text=True,
+                           timeout=1800)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        res = Resolution(ok=False, rationale=f"agent did not run: {e}")
+        _save(pr["number"], kind, res, [])
+        return res
     try:
         out = json.loads(r.stdout)
     except json.JSONDecodeError:
@@ -66,9 +107,13 @@ def _save(n: int, kind: str, res: Resolution, markers: list[str]) -> None:
 
 
 def resolver_for(prs_by_number: dict[int, dict]):
-    """Adapter with the signature stack.py expects."""
+    """Adapter with the signature stack.py expects; run.state counts agent errors (not cacheable)."""
     def run(wt, n, kind, detail, cap) -> bool:
-        return resolve(wt, prs_by_number.get(n, {"number": n}), kind, detail, cap).ok
+        res = resolve(wt, prs_by_number.get(n, {"number": n}), kind, detail, cap)
+        if res.rationale.startswith("agent did not run"):
+            run.state["errors"] += 1
+        return res.ok
+    run.state = {"errors": 0}
     return run
 
 
@@ -79,8 +124,11 @@ def limited(resolver, max_calls: int):
     def run(*args) -> bool:
         nonlocal count
         if count >= max_calls:
+            run.state["exhausted"] = True
             return False
         count += 1
         return resolver(*args)
 
+    run.state = getattr(resolver, "state", {})
+    run.state.setdefault("exhausted", False)
     return run

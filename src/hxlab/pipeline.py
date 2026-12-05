@@ -33,9 +33,17 @@ def latest_release(repo) -> str:
     return repo.rev(tags[0])
 
 
-def _save(name: str, res: StackResult, prs: list[int]) -> None:
+def keep(repo, name: str, sha: str) -> None:
+    """Point refs/hxlab/<name> at a commit so git gc never prunes stacks or builds."""
+    repo.git("update-ref", f"refs/hxlab/{name}", sha)
+
+
+def _save(name: str, res: StackResult, prs: list[int], pins: dict[int, str], repo=None) -> None:
     d = dataclasses.asdict(res)
     d["selection"] = prs
+    d["pins"] = {str(n): pins.get(n) for n in prs}
+    if repo is not None:
+        keep(repo, f"stack/{name}", res.head)
     stacks = paths.data_dir() / "stacks"
     stacks.mkdir(exist_ok=True)
     state.save(f"stacks/{name}.json", d)
@@ -45,6 +53,8 @@ def _cached(name: str, base: str, prs: list[int], pins: dict[int, str]) -> Stack
     d = state.load(f"stacks/{name}.json")
     if not d or d["base"] != base or d.pop("selection") != prs:
         return None
+    if d.pop("pins", None) != {str(n): pins.get(n) for n in prs}:
+        return None  # a selected PR (merged or dropped) has a new head: retry it
     res = StackResult(**{**d, "merged": [tuple(x) for x in d["merged"]],
                          "dropped": {int(k): v for k, v in d["dropped"].items()},
                          "agent_lines": {int(k): v for k, v in d["agent_lines"].items()}})
@@ -90,7 +100,12 @@ def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fres
             res = stack.build_stack(repo, head, prs, ch.policy, resolver, pins=pins)
             log(f"{ch.name}: {len(res.merged)} merged, {len(res.dropped)} dropped; checking the build")
             res = stack.verify(repo, res, ch.policy, check, resolver)
-            _save(ch.name, res, prs)
+            st = getattr(resolver, "state", {}) if resolver else {}
+            if st.get("exhausted") or st.get("errors"):
+                log(f"{ch.name}: not caching this result (agent limit reached or agent errors); next run retries")
+                keep(repo, f"stack/{ch.name}", res.head)
+            else:
+                _save(ch.name, res, prs, pins, repo)
             log(f"{ch.name}: builds with {len(res.merged)} PRs ({len(res.dropped)} dropped)")
         taken |= set(prs)
         head = res.head

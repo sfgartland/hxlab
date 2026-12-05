@@ -40,6 +40,7 @@ def build(channel: str, res: StackResult, parent: str | None, titles: dict[int, 
         "stack": dataclasses.asdict(res)["chain"],
     }
     d = install(channel, build_id, wt, paths.target_dir() / "release" / "hx", manifest)
+    repo.git("update-ref", f"refs/hxlab/build/{channel}/{build_id}", res.head)
     prune(channel)
     return d
 
@@ -70,8 +71,8 @@ def prune(channel: str, keep: int = KEEP) -> None:
     active = switch.current()
     found = switch.builds(channel)
     for b in found[: max(0, len(found) - keep)]:
-        if b != active:
-            shutil.rmtree(b)
+        if b.resolve() != active:
+            shutil.rmtree(b)  # its manifest stays in data/manifests and its ref keeps the source
 
 
 def seed_grammars(source: Path) -> int:

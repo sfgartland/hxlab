@@ -26,7 +26,7 @@ def triaged():
         t(1, "code-fix"), t(2, "language"), t(3, "code-feature"),
         t(15775, "code-feature", "ready"),
         t(5, "code-feature", behaviour=True),
-        t(8675, "code-feature", "core", sensitive=True),
+        t(8675, "code-feature", "core", sensitive=True, sha="abc"),
         t(9215, "code-feature", "skip"),
         t(6, "code-feature", size=5000),
     ]
@@ -78,3 +78,9 @@ def test_merge_order_puts_fixes_before_features():
 def test_pr_channel_is_master_plus_one_strict():
     ch = channels.pr_channel(13133)
     assert (ch.name, ch.parent, ch.policy, ch.prs) == ("pr-13133", "master", "strict", [13133])
+
+
+def test_approval_of_an_older_head_does_not_admit_a_new_push(chans, triaged):
+    triaged[8675]["sha"] = "new-head"
+    assert 8675 not in channels.select(chans["steel"], triaged, approved={8675: "old-head"}, clean=CLEAN)
+    assert 8675 in channels.select(chans["steel"], triaged, approved={8675: "new-head"}, clean=CLEAN)
