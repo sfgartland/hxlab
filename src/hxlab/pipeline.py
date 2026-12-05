@@ -202,6 +202,9 @@ def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fres
             res = stack.build_stack(repo, head, prs, ch.policy, resolver, pins=pins)
             log(f"{ch.name}: {len(res.merged)} merged, {len(res.dropped)} dropped; checking the build")
             res = stack.verify(repo, res, ch.policy, check, resolver)
+            last = dataclasses.asdict(res)
+            last["selection"] = prs
+            state.save(f"stacks/{ch.name}.last.json", last)  # always: what the channel holds now
             st = getattr(resolver, "state", {}) if resolver else {}
             if st.get("exhausted") or st.get("errors"):
                 log(f"{ch.name}: not caching this result (agent limit reached or agent errors); next run retries")

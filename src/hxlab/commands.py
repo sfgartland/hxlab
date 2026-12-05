@@ -381,3 +381,45 @@ def _forks(args):
 
 p = register("forks", "List followed forks, their approval state and feature units.")
 p.set_defaults(func=_forks)
+
+
+def _mixes(args):
+    from hxlab import mixes
+
+    r = mixes.analyze(args.on, use_judge=args.judge)
+    t = r["titles"]
+    print(f"\nSuggested mix on top of {r['on']} ({len(r['overall'])} PRs/features with no competing "
+          f"duplicates):")
+    for n in r["overall"]:
+        print(f"  #{n:<8} {t[str(n)][:70]}")
+    print("\nBy area:")
+    for g, ns in sorted(r["groups"].items()):
+        print(f"  {g}: " + ", ".join(f"#{n}" for n in ns))
+    if r["needs_agent"]:
+        print(f"\n{len(r['needs_agent'])} pairs in the mix conflict textually; the agent resolves those when you build it:")
+        print("  " + "  ".join(f"#{a}+#{b}" for a, b in r["needs_agent"][:20]))
+    comp = r["competing"]
+    if comp:
+        print("\nDuplicates (the mix keeps one of each): " + "  ".join(f"#{a} vs #{b}" for a, b in comp[:20]))
+    if r["maybe_overlap"]:
+        print("\nIn the mix but touching the same area; worth a look: "
+              + "  ".join(f"#{a}+#{b}" for a, b in r["maybe_overlap"][:20]))
+    for pair, verdict in r.get("judged", {}).items():
+        if not verdict.startswith("complementary"):
+            print(f"  agent: #{pair.replace('+', ' vs #')}: {verdict}")
+    if r["depends"]:
+        print("\nBuilt on another PR: " + "  ".join(f"#{b} needs #{a}" for b, a in list(r["depends"].items())[:20]))
+    print(f"\n{len(r['conflicts'])} conflicting pairs, {len(r['competing'])} competing pairs, "
+          f"{len(r['skipped'])} skipped (approval, conflicts with {r['on']}, or broke its build). Details: "
+          "~/.local/share/hxlab/mixes.json")
+    if args.apply:
+        mixes.apply_to_mine(r["overall"])
+        print("Wrote the suggested mix into channel `mine` (~/.config/hxlab/channels.toml); "
+              "build it with `hxlab build mine`.")
+
+
+p = register("mixes", "Find which curated PRs and fork features work together on top of a channel.")
+p.add_argument("--on", default="master", help="master (default: how candidates fit each other) or a channel")
+p.add_argument("--apply", action="store_true", help="write the suggested mix into channel `mine`")
+p.add_argument("--judge", action="store_true", help="ask the agent (one call, ~$0.30) which same-area pairs really clash")
+p.set_defaults(func=lambda a: _locked(_mixes, a))

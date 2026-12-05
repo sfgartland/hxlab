@@ -67,7 +67,30 @@ scripts can only write to the worktree and the build cache. Running a build stil
 | `hxlab list` / `use <ch>[@build]` / `run <ch> -- args` | switch, roll back, try once |
 | `hxlab log` / `report` / `whatsnew <ch>` | what was recorded, per channel and per PR; what changed |
 | `hxlab feedback "…"` | a note about the active build (inside Helix: `:sh hxlab feedback "…"`) |
-| `hxlab approve <N>` | review and pin a sensitive PR |
+| `hxlab approve <N> … fork:<name>` | review and pin sensitive PRs or forks |
+| `hxlab channels` / `forks` | every channel / fork with its state |
+| `hxlab split <fork>` | turn a fork into PR-like feature units |
+| `hxlab mixes [--judge] [--apply]` | which PRs and fork features work together |
+
+## Forks
+
+`forks.toml` lists forks hxlab follows (evil-helix, gj1118, a maintainer's `driver` branch,
+helix-unstable). Forks are unreviewed code: `hxlab approve fork:<name>` pins one head.
+
+- **As a channel:** `hxlab build fork-gj1118` builds the fork as it is, with the probe.
+- **As features:** `hxlab split gj1118` asks the agent (one sandboxed call, no tools) to group the fork's
+  commits into features, flags features that compete with open PRs, and cherry-picks each feature onto
+  upstream. Each feature becomes a unit (#1000001…) that behaves like a PR: `edge` takes them all, and any
+  channel can name them in `prs`.
+- `hxlab forks` shows approval state and unit counts.
+
+## Mixes
+
+`hxlab mixes` tests which curated PRs and fork features go together on master: every pair is test-merged,
+duplicates are detected (same new command, fork hints, or `--judge`: one agent call on pairs that touch
+the same area), PRs built on other PRs are kept together, and your own recorded use outweighs community
+demand. It prints a suggested mix, the duplicates it kept one of, and the conflicts the agent would
+resolve. `hxlab mixes --apply` writes the mix into channel `mine`; `--on next` mixes on top of a channel.
 
 ## Privacy
 
