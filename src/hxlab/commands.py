@@ -14,3 +14,32 @@ def _sync(args):
 p = register("sync", "Fetch upstream master and all open pull requests, then triage them.")
 p.add_argument("--reference", help="an existing local Helix checkout to borrow git objects from")
 p.set_defaults(func=_sync)
+
+
+def _stack(args):
+    from hxlab import pipeline
+
+    res, _ = pipeline.stack_channel(args.channel, use_agent=not args.no_agent)
+    for n, why in sorted(res.dropped.items()):
+        print(f"  dropped #{n}: {why}")
+
+
+p = register("stack", "Stack a channel's PRs (and its parents') and check that the result builds.")
+p.add_argument("channel")
+p.add_argument("--no-agent", action="store_true", help="never call the resolver agent (drop instead)")
+p.set_defaults(func=_stack)
+
+
+def _sandbox_check(args):
+    import os
+
+    from hxlab import sandbox
+
+    r = sandbox.cargo(["cargo", "check", "--workspace", "--all-targets", "--message-format", "short"], Path(os.getcwd()))
+    errors = [l for l in r.stderr.splitlines() if "error" in l or "warning: unused" in l]
+    print("\n".join(errors[-80:]) if r.returncode else "cargo check passed")
+    return r.returncode
+
+
+p = register("sandbox-check", "Run cargo check on the current directory inside the sandbox.")
+p.set_defaults(func=_sandbox_check)

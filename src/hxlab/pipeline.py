@@ -1,0 +1,96 @@
+"""Stack a channel and its ancestors, with caching per level."""
+import dataclasses
+import tomllib
+
+from hxlab import channels, paths, sandbox, state, stack
+from hxlab.stack import StackResult
+
+ROOT = state.ROOT
+
+
+def load_channels() -> dict[str, channels.Channel]:
+    return channels.load_channels(ROOT / "channels.toml", paths.config_dir() / "channels.toml")
+
+
+def approved() -> dict[int, str]:
+    p = paths.config_dir() / "approved.toml"
+    if not p.exists():
+        return {}
+    return {int(k): v for k, v in tomllib.loads(p.read_text()).get("pr", {}).items()}
+
+
+def cargo_check(repo) -> stack.Check:
+    def check(commit: str) -> tuple[bool, str]:
+        wt = repo.checkout("check", commit)
+        r = sandbox.cargo(["cargo", "check", "--workspace", "--all-targets", "--message-format", "short"], wt)
+        return r.returncode == 0, r.stderr
+
+    return check
+
+
+def latest_release(repo) -> str:
+    tags = repo.git("tag", "--list", "[0-9]*", "--sort=-creatordate").stdout.split()
+    return repo.rev(tags[0])
+
+
+def _save(name: str, res: StackResult, prs: list[int]) -> None:
+    d = dataclasses.asdict(res)
+    d["selection"] = prs
+    stacks = paths.data_dir() / "stacks"
+    stacks.mkdir(exist_ok=True)
+    state.save(f"stacks/{name}.json", d)
+
+
+def _cached(name: str, base: str, prs: list[int], pins: dict[int, str]) -> StackResult | None:
+    d = state.load(f"stacks/{name}.json")
+    if not d or d["base"] != base or d.pop("selection") != prs:
+        return None
+    res = StackResult(**{**d, "merged": [tuple(x) for x in d["merged"]],
+                         "dropped": {int(k): v for k, v in d["dropped"].items()},
+                         "agent_lines": {int(k): v for k, v in d["agent_lines"].items()}})
+    if any(pins.get(n) != sha for n, sha in res.merged):
+        return None
+    return res
+
+
+def stack_channel(name: str, use_agent: bool = True, check=None, log=print) -> tuple[StackResult, list[channels.Channel]]:
+    chans = load_channels()
+    if name.startswith("pr-") and name not in chans:
+        chans[name] = channels.pr_channel(int(name[3:]))
+    lin = channels.lineage(name, chans)
+    repo = state.repo()
+    sync = state.load("sync.json")
+    if not sync:
+        raise RuntimeError("run `hxlab sync` first")
+    triaged = state.triaged()
+    pins = {n: t["sha"] for n, t in triaged.items()}
+    clean, ok = set(sync["clean"]), approved()
+    check = check or cargo_check(repo)
+    resolver = None
+    if use_agent:
+        from hxlab import agent
+
+        resolver = agent.resolver_for({p["number"]: p for p in state.load("prs.json", [])})
+    head = sync["master"]
+    res = StackResult(base=head, head=head)
+    taken: set[int] = set()
+    for ch in lin:
+        if ch.parent is None:
+            head = latest_release(repo) if ch.base == "release" else sync["master"]
+            res = StackResult(base=head, head=head)
+            continue
+        prs = channels.select(ch, triaged, ok, clean, taken)
+        cached = _cached(ch.name, head, prs, pins)
+        if cached:
+            log(f"{ch.name}: up to date ({len(cached.merged)} PRs)")
+            res = cached
+        else:
+            log(f"{ch.name}: stacking {len(prs)} PRs onto {head[:9]} (policy {ch.policy})")
+            res = stack.build_stack(repo, head, prs, ch.policy, resolver, pins=pins)
+            log(f"{ch.name}: {len(res.merged)} merged, {len(res.dropped)} dropped; checking the build")
+            res = stack.verify(repo, res, ch.policy, check, resolver)
+            _save(ch.name, res, prs)
+            log(f"{ch.name}: builds with {len(res.merged)} PRs ({len(res.dropped)} dropped)")
+        taken |= set(prs)
+        head = res.head
+    return res, lin

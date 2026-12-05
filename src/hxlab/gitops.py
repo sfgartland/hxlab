@@ -94,7 +94,19 @@ class Repo:
             shutil.rmtree(wt, ignore_errors=True)
             self.git("worktree", "prune", check=False)
 
-    def agent_lines(self, merge_commit: str) -> int:
+    def checkout(self, name: str, commit: str) -> Path:
+        """A persistent worktree (stable path keeps cargo's incremental cache valid) moved to `commit`."""
+        wt = self.work_root / name
+        if not (wt / ".git").exists():
+            self.work_root.mkdir(parents=True, exist_ok=True)
+            self.git("worktree", "prune", check=False)
+            self.git("worktree", "add", "--quiet", "--detach", "--force", str(wt), commit)
+        else:
+            self.git("checkout", "--quiet", "--detach", "--force", commit, cwd=wt)
+            self.git("clean", "-fdxq", cwd=wt)
+        return wt
+
+    def agent_lines(self, merge_commit: str, paths: list[str] | None = None) -> int:
         """Lines in a merge result that exist in neither parent (combined diff `++` lines)."""
-        out = self.git("show", "--cc", "--format=", merge_commit).stdout
+        out = self.git("show", "--cc", "--format=", merge_commit, "--", *(paths or [])).stdout
         return sum(1 for l in out.splitlines() if l.startswith("++") and not l.startswith("+++"))
