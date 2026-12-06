@@ -28,7 +28,7 @@ class Repo:
 
     def git(self, *args: str, check: bool = True, cwd: Path | None = None) -> subprocess.CompletedProcess:
         cmd = ["git", *IDENTITY, "-C", str(cwd or self.path), *args]
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")  # Helix has non-UTF-8 test files
         if check and r.returncode != 0:
             raise GitError(f"git {' '.join(args)}: {r.stderr.strip()}")
         return r

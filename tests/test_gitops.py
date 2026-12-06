@@ -47,3 +47,14 @@ def test_agent_lines_counts_lines_in_neither_parent(upstream, tmp_path):
         sh(wt, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "evil merge")
         merge = sh(wt, "rev-parse", "HEAD")
     assert r.agent_lines(merge) == 1
+
+
+def test_git_output_with_invalid_utf8_does_not_crash(upstream, tmp_path):
+    from conftest import sh
+    from hxlab.gitops import Repo
+    (upstream.path / "latin1.txt").write_bytes(b"caf\xe9 \xe2\x28\xa1\n")
+    sh(upstream.path, "add", "latin1.txt"); sh(upstream.path, "commit", "-qm", "non-utf8 file")
+    r = Repo(tmp_path / "c.git")
+    r.ensure_clone(url=str(upstream.path))
+    head = r.fetch_master()
+    assert "caf" in r.git("show", head).stdout
