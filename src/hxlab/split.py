@@ -122,8 +122,9 @@ def run_agent(fork: str, commits: list[dict], pr_titles: dict[int, str]) -> str:
 
     empty = paths.data_dir() / "work" / "split-empty"
     empty.mkdir(parents=True, exist_ok=True)
-    cmd = agent.command(empty, prompt(fork, commits, pr_titles), tools="", allowed=[], budget="3")
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+    text = prompt(fork, commits, pr_titles)
+    cmd = agent.command(empty, text, tools="", allowed=[], budget="3")
+    r = subprocess.run(cmd, input=text, capture_output=True, text=True, timeout=1800)
     try:
         return str(json.loads(r.stdout).get("result", ""))
     except json.JSONDecodeError:

@@ -49,10 +49,11 @@ def command(wt: Path, text: str, tools: str = "Read,Edit,Write,Grep,Glob,Bash", 
             budget: str = BUDGET_USD) -> list[str]:
     """claude -p inside bwrap: only the worktree and hxlab's build caches are writable, /run and /tmp are
     empty, the environment is an allowlist, project/user settings and customizations are ignored, and the
-    only command it may run is `hxlab sandbox-check`."""
+    only command it may run is `hxlab sandbox-check`. The prompt goes on stdin (pass `input=text`):
+    a fork's commit list can exceed the kernel's argument-length limit."""
     venv_bin = Path(sys.executable).parent
     if not SANDBOX:
-        return ["claude", "-p", text, "--output-format", "json"]
+        return ["claude", "-p", "--output-format", "json"]
     box = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run"]
     if RESOLVE_DIR.is_dir():
         box += ["--ro-bind", str(RESOLVE_DIR), str(RESOLVE_DIR)]
@@ -70,7 +71,7 @@ def command(wt: Path, text: str, tools: str = "Read,Edit,Write,Grep,Glob,Bash", 
             box += ["--setenv", k, os.environ[k]]
     box += ["--chdir", str(wt)]
     allowed = TOOLS if allowed is None else allowed
-    return box + ["claude", "-p", text, "--output-format", "json", "--safe-mode", "--setting-sources", "",
+    return box + ["claude", "-p", "--output-format", "json", "--safe-mode", "--setting-sources", "",
                   "--tools", tools, "--permission-mode", "dontAsk",
                   *(["--allowedTools", *allowed] if allowed else []),
                   "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
@@ -79,7 +80,8 @@ def command(wt: Path, text: str, tools: str = "Read,Edit,Write,Grep,Glob,Bash", 
 
 def resolve(wt: Path, pr: dict, kind: str, detail, cap: int, channel: str = "", hint: str = "") -> Resolution:
     try:
-        r = subprocess.run(command(wt, prompt(pr, kind, detail, cap, hint)), cwd=wt, capture_output=True, text=True,
+        text = prompt(pr, kind, detail, cap, hint)
+        r = subprocess.run(command(wt, text), input=text, cwd=wt, capture_output=True, text=True,
                            timeout=1800)
     except (OSError, subprocess.TimeoutExpired) as e:
         res = Resolution(ok=False, rationale=f"agent did not run: {e}")

@@ -216,7 +216,8 @@ def judge(pairs: list[tuple[int, int, list[str]]], meta: dict[int, dict]) -> tup
 
     empty = paths.data_dir() / "work" / "judge-empty"
     empty.mkdir(parents=True, exist_ok=True)
-    r = subprocess.run(agent.command(empty, judge_prompt(pairs, meta), tools="", allowed=[], budget="1"),
+    text = judge_prompt(pairs, meta)
+    r = subprocess.run(agent.command(empty, text, tools="", allowed=[], budget="1"), input=text,
                        capture_output=True, text=True, timeout=900)
     try:
         return parse_judgement(str(json.loads(r.stdout).get("result", "")))

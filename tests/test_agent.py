@@ -46,10 +46,10 @@ def test_pr_text_is_quoted_as_untrusted_data():
 
 def test_rationale_is_saved(tmp_path, monkeypatch):
     fake_claude(tmp_path, monkeypatch,
-                'printf "A\\n" > a.txt\necho \'{"result":"took ours"}\'\n')
+                'printf "A\\n" > a.txt\necho "{\\"result\\":\\"took ours; prompt had $(grep -c untrusted-pr-text) tags\\"}"\n')
     agent.resolve(conflicted(tmp_path), PR, "conflict", ["a.txt"], cap=60)
     saved = next((tmp_path / "data" / "hxlab" / "resolutions" / "_").glob("7-conflict-*.md")).read_text()
-    assert "took ours" in saved
+    assert "took ours; prompt had 2 tags" in saved  # the fake read the prompt from stdin
 
 
 def test_limited_resolver_stops_calling_after_the_limit():
@@ -70,6 +70,7 @@ def test_agent_runs_in_bwrap_with_locked_down_permissions(tmp_path):
     assert flags[flags.index("--permission-mode") + 1] == "dontAsk"
     assert flags[flags.index("--setting-sources") + 1] == ""
     assert flags[flags.index("--tools") + 1] == "Read,Edit,Write,Grep,Glob,Bash"
+    assert "do it" not in cmd  # the prompt goes on stdin: long prompts exceed the argument limit
 
 
 def test_missing_claude_is_a_failed_resolution_not_a_crash(tmp_path, monkeypatch):
