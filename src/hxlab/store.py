@@ -106,6 +106,22 @@ def replay_merge(repo, head: str, n: int, sha: str) -> str | None:
     return None
 
 
+def carry_files(repo, head: str, n: int, sha: str, files: list[str]) -> tuple[str, list[str]] | None:
+    """When a whole earlier resolution no longer carries over, some of its files may: returns (tree,
+    files of `files` that the earlier resolution of this PR head resolves cleanly onto `head`)."""
+    for rec in _usable(repo, n, "conflict", sha):
+        r = repo.git("merge-tree", "--write-tree", "--name-only", "--no-messages", f"--merge-base={rec['onto']}",
+                     head, rec["commit"], check=False)
+        if r.returncode not in (0, 1):
+            continue
+        tree, *conflicted = [l for l in r.stdout.splitlines() if l]
+        ok = [f for f in files if f not in conflicted
+              and repo.git("cat-file", "-e", f"{tree}:{f}", check=False).returncode == 0]
+        if ok:
+            return tree, ok
+    return None
+
+
 def replay_fix(repo, commit: str, n: int) -> str | None:
     """A compile fix for PR `n` at `commit`, carried over from an earlier fix; no agent."""
     ps = _parents(repo, commit)

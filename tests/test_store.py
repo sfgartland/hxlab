@@ -182,3 +182,32 @@ def test_unresolvable_cargo_manifest_is_a_build_failure_not_a_fetch_error(monkey
     r = sandbox.cargo(["cargo", "check"], tmp_path)
     assert r.returncode != 0 and "failed to select a version" in r.stderr
     assert len(calls) == 1  # the check itself was not attempted
+
+
+def test_files_an_earlier_resolution_still_resolves_are_carried_and_the_agent_gets_the_rest(upstream, tmp_path):
+    (upstream.path / "a.txt").write_text(LONG); (upstream.path / "b.txt").write_text(LONG)
+    sh(upstream.path, "add", "."); sh(upstream.path, "commit", "-qm", "two long files")
+    r = setup(upstream, tmp_path, {
+        1: {"a.txt": LONG.replace("line2", "A"), "b.txt": LONG.replace("line2", "A")},
+        2: {"a.txt": LONG.replace("line2", "B"), "b.txt": LONG.replace("line2", "B")},
+        3: {"b.txt": LONG.replace("line3", "C")},  # lands next to the earlier b.txt resolution
+    })
+    asked = []
+
+    def resolver(wt, n, kind, detail, cap):
+        asked.append((n, sorted(detail)))
+        for f in detail:
+            body = (wt / f).read_text()
+            head, _, rest = body.partition("<<<<<<< ")
+            (wt / f).write_text(head + "RESOLVED\n" + rest.split(">>>>>>> ", 1)[1].split("\n", 1)[1])
+        return True
+    resolver.state = {"errors": 0}
+    master = r.rev("refs/hxlab/master")
+    stack.build_stack(r, master, [1, 2], "adaptive", resolver)
+    assert asked == [(2, ["a.txt", "b.txt"])]
+    shutil.rmtree(r.path / "rr-cache", ignore_errors=True)
+    asked.clear()
+    res = stack.build_stack(r, master, [1, 3, 2], "adaptive", resolver)
+    assert (2, ["b.txt"]) in asked and (2, ["a.txt", "b.txt"]) not in asked  # a.txt came from the store
+    assert [n for n, _ in res.merged] == [1, 3, 2]
+    assert "RESOLVED" in r.git("show", f"{res.head}:a.txt").stdout

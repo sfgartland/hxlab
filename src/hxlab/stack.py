@@ -106,6 +106,12 @@ def _merge_with_resolution(repo, head, n, sha, policy, resolver):
         mechanical = [f for f in conflicted if f not in left]
         marked = [f for f in left if _has_markers(wt / f)]
         replayed = [f for f in left if f not in marked]  # rerere wrote an earlier agent resolution
+        carried = store.carry_files(repo, head, n, sha, marked) if marked else None
+        if carried:  # files an earlier resolution of this PR head still resolves; the agent gets the rest
+            tree, files = carried
+            repo.git("checkout", tree, "--", *files, cwd=wt)
+            marked = [f for f in marked if f not in files]
+            replayed += files
         if marked:
             if cap == 0 or resolver is None:
                 return None, "conflict: " + ", ".join(marked)
@@ -129,7 +135,7 @@ def _merge_with_resolution(repo, head, n, sha, policy, resolver):
     if reason:
         _rr_forget(repo, recorded)
         return None, reason
-    _record(repo, n, "conflict", commit, resolver, "agent" if marked else "rerere")
+    _record(repo, n, "conflict", commit, resolver, "agent" if marked else "carried" if carried else "rerere")
     return commit, agent
 
 
