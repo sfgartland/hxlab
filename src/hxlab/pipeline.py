@@ -153,7 +153,7 @@ def resolve_channel(name: str, chans: dict) -> None:
 
 
 def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fresh: bool = False,
-                  agent_limit: int = 60) -> tuple[StackResult, list[channels.Channel]]:
+                  agent_limit: int = 150) -> tuple[StackResult, list[channels.Channel]]:
     chans = load_channels()
     resolve_channel(name, chans)
     lin = channels.lineage(name, chans)
