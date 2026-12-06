@@ -52,10 +52,20 @@ class UnapprovedSource(Exception):
 ALLOWED_GIT: set[str] | None = None  # set by the pipeline; None disables the check (tests, sandbox-check)
 
 
+UNRESOLVABLE = ("failed to select a version", "failed to resolve patches", "cyclic package dependency",
+                "failed to parse manifest", "failed to load manifest")
+
+
+def _unresolvable(stderr: str) -> bool:
+    return any(s in stderr for s in UNRESOLVABLE)
+
+
 def cargo(args: list[str], cwd: Path, network: bool = False, env: dict | None = None) -> subprocess.CompletedProcess:
     """`cargo fetch` with network first, then the real command offline in the sandbox."""
     if not network:
         fetch = subprocess.run(command(["cargo", "fetch"], cwd, network=True, env=env), capture_output=True, text=True)
+        if fetch.returncode != 0 and _unresolvable(fetch.stderr):
+            return fetch  # the merged Cargo manifests contradict each other: a broken build, not a hiccup
         if fetch.returncode != 0:
             raise FetchError("cargo fetch failed: " + " ".join(fetch.stderr.strip().splitlines()[-3:]))
         if ALLOWED_GIT is not None:

@@ -6,6 +6,13 @@ import types
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _isolated_xdg(tmp_path, monkeypatch):
+    """No test may read or write the real ~/.local/share/hxlab (resolution store, state)."""
+    for var, sub in (("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state"), ("XDG_CONFIG_HOME", "config")):
+        monkeypatch.setenv(var, str(tmp_path / sub))
+
+
 def sh(cwd: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout.strip()
 

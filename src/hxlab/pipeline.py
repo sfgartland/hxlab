@@ -170,6 +170,9 @@ def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fres
     sandbox.ALLOWED_GIT = locks.allowed(repo, sync["master"], {**{str(k): v for k, v in ok.items()},
                                                                **{f"fork:{k}": v for k, v in fork_ok.items()}})
     check = check or cargo_check(repo)
+    from hxlab import store
+
+    store.keep_rerere(repo)
     resolver = None
     if use_agent:
         from hxlab import agent
@@ -200,6 +203,7 @@ def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fres
             if use_agent:
                 resolver = agent.limited(agent.resolver_for(prs_meta, ch.name), agent_limit)
             res = stack.build_stack(repo, head, prs, ch.policy, resolver, pins=pins)
+            keep(repo, f"last/{ch.name}", res.head)  # a failed check later must not let gc take the stack
             log(f"{ch.name}: {len(res.merged)} merged, {len(res.dropped)} dropped; checking the build")
             res = stack.verify(repo, res, ch.policy, check, resolver)
             last = dataclasses.asdict(res)
@@ -215,4 +219,8 @@ def stack_channel(name: str, use_agent: bool = True, check=None, log=print, fres
         taken |= {n for n, _ in res.merged}
         ancestors.append((ch.policy, res))
         head = res.head
+    try:
+        store.write_index(repo)
+    except Exception as e:  # the readable index is regenerated next time; never fail a build over it
+        log(f"warning: could not update the resolution store index: {e}")
     return res, lin

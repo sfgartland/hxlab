@@ -45,6 +45,8 @@ class Repo:
             raise GitError(f"clone failed: {r.stderr.strip()}")
         self.git("config", "rerere.enabled", "true")
         self.git("config", "rerere.autoUpdate", "false")  # replayed resolutions must stay visible
+        self.git("config", "gc.rerereResolved", "36500")  # resolutions cost money; never prune them
+        self.git("config", "gc.rerereUnresolved", "36500")
 
     def fetch_master(self) -> str:
         self.git("fetch", "--quiet", "origin", "+refs/heads/master:refs/hxlab/master", "--tags")

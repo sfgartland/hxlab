@@ -2,7 +2,7 @@
 from dataclasses import dataclass, field
 from typing import Callable
 
-from hxlab import resolve, triage
+from hxlab import resolve, store, triage
 from hxlab.gitops import Repo
 
 CAPS = {"strict": 0, "adaptive": 60, "liberal": 400}
@@ -37,7 +37,9 @@ def build_stack(repo: Repo, parent_head: str, prs: list[int], policy: str,
         if m.clean:
             commit, agent = repo.commit(m.tree, [res.head, sha], f"merge #{n}"), 0
         else:
-            commit, agent = _merge_with_resolution(repo, res.head, n, sha, policy, resolver)
+            commit, agent = _replayed(repo, res.head, n, sha, policy)
+            if commit is None:
+                commit, agent = _merge_with_resolution(repo, res.head, n, sha, policy, resolver)
             if commit is None:
                 res.dropped[n] = agent
                 continue
@@ -75,6 +77,25 @@ def _rr_forget(repo, before: dict[str, bool]) -> None:
             (d / "postimage").unlink(missing_ok=True)
 
 
+def _replayed(repo, head, n, sha, policy):
+    """An earlier resolution of this PR head carried onto `head` (no agent), checked like a fresh one."""
+    commit = store.replay_merge(repo, head, n, sha)
+    if commit is None:
+        return None, 0
+    changes = repo.agent_changes(commit, exclude=list(resolve.TAKE_OURS))
+    agent = sum(changes.values())
+    if agent > CAPS[policy] or any(triage.is_sensitive_path(f) for f in changes):
+        return None, 0
+    return commit, agent
+
+
+def _record(repo, n, kind, commit, resolver, source="agent"):
+    st = getattr(resolver, "state", {}) if resolver else {}
+    last = st.get("last") if source == "agent" else None
+    store.record(repo, n, kind, commit, rationale=getattr(last, "rationale", ""),
+                 cost_usd=getattr(last, "cost_usd", None), source=source, channel=st.get("channel", ""))
+
+
 def _merge_with_resolution(repo, head, n, sha, policy, resolver):
     cap = CAPS[policy]
     recorded = _rr_snapshot(repo)
@@ -108,6 +129,7 @@ def _merge_with_resolution(repo, head, n, sha, policy, resolver):
     if reason:
         _rr_forget(repo, recorded)
         return None, reason
+    _record(repo, n, "conflict", commit, resolver, "agent" if marked else "rerere")
     return commit, agent
 
 
@@ -161,7 +183,14 @@ def _try_fix(repo, commit, n, err, policy, resolver, used, check):
     """Ask the agent to make the stack compile at `commit`; accept only a fix within the PR's remaining
     cap, touching no sensitive path, that actually passes the check."""
     cap = CAPS[policy] - used
-    if cap <= 0 or resolver is None:
+    if cap <= 0:
+        return None
+    replayed = store.replay_fix(repo, commit, n)
+    if replayed:
+        lines, files = _fix_size(repo, commit, replayed)
+        if lines <= cap and not any(triage.is_sensitive_path(f) for f in files) and check(replayed)[0]:
+            return replayed, lines
+    if resolver is None:
         return None
     with repo.worktree(commit) as wt:
         if not resolver(wt, n, "compile", err, cap):
@@ -171,14 +200,18 @@ def _try_fix(repo, commit, n, err, policy, resolver, used, check):
             return None
         repo.git("commit", "-q", "-m", f"hxlab: adapt #{n} to the stack", cwd=wt)
         fixed = repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip()
-    stat = repo.git("diff", "--numstat", commit, fixed).stdout
-    rows = [l.split("\t") for l in stat.splitlines()]
-    lines = sum(int(a) + int(d) for a, d, _ in rows if a.isdigit() and d.isdigit())
-    if lines > cap or any(triage.is_sensitive_path(f) for *_, f in rows):
+    lines, files = _fix_size(repo, commit, fixed)
+    if lines > cap or any(triage.is_sensitive_path(f) for f in files):
         return None
     if not check(fixed)[0]:
         return None
+    _record(repo, n, "compile", fixed, resolver)
     return fixed, lines
+
+
+def _fix_size(repo, a, b) -> tuple[int, list[str]]:
+    rows = [l.split("\t") for l in repo.git("diff", "--numstat", a, b).stdout.splitlines()]
+    return sum(int(x) + int(y) for x, y, _ in rows if x.isdigit() and y.isdigit()), [f for *_, f in rows]
 
 
 def _first_error(err: str) -> str:

@@ -423,3 +423,51 @@ p.add_argument("--on", default="master", help="master (default: how candidates f
 p.add_argument("--apply", action="store_true", help="write the suggested mix into channel `mine`")
 p.add_argument("--judge", action="store_true", help="ask the agent (one call, ~$0.30) which same-area pairs really clash")
 p.set_defaults(func=lambda a: _locked(_mixes, a))
+
+
+def _store(args):
+    from hxlab import store
+
+    repo = state.repo()
+    if args.action == "import":
+        n = store.import_existing(repo)
+        print(f"recorded {n} resolutions from earlier runs")
+    elif args.action == "index":
+        store.write_index(repo)
+    elif args.action == "push":
+        if not args.remote:
+            raise UserError("usage: hxlab store push <remote>")
+        store.push(repo, args.remote)
+        print(f"pushed refs/resolutions/* and the readable index (as `main`) to {args.remote}")
+        return
+    elif args.action == "pull":
+        if not args.remote:
+            raise UserError("usage: hxlab store pull <remote>")
+        print(f"adopted {store.pull(repo, args.remote)} resolutions from {args.remote}")
+        store.write_index(repo)
+        return
+    elif args.action == "show":
+        recs = store.load().get(str(args.remote or ""), [])
+        if not recs:
+            raise UserError("usage: hxlab store show <pr> (a PR with recorded resolutions)")
+        for r in sorted(recs, key=lambda r: r["created"]):
+            print(f"== {r['id']} {r['kind']} {r['created']} {r['source']} {r['agent_lines']} lines "
+                  f"cost {r['cost_usd']}\n{r['rationale']}\n")
+            print(store.diff(repo, r))
+        return
+    recs = store.load()
+    total = sum(len(v) for v in recs.values())
+    cost = sum(r["cost_usd"] or 0 for v in recs.values() for r in v)
+    by_src: dict[str, int] = {}
+    for v in recs.values():
+        for r in v:
+            by_src[r["source"]] = by_src.get(r["source"], 0) + 1
+    print(f"{total} resolutions for {len(recs)} PRs ({', '.join(f'{n} {s}' for s, n in sorted(by_src.items()))}); "
+          f"they cost ${cost:.2f} to make")
+    print("readable index: git -C ~/.local/share/hxlab/helix.git show refs/hxlab/store:README.md")
+
+
+p = register("store", "Recorded agent resolutions: list, show <pr>, import (earlier runs), index, push/pull <remote>.")
+p.add_argument("action", nargs="?", default="list", choices=["list", "show", "import", "index", "push", "pull"])
+p.add_argument("remote", nargs="?", help="remote (push/pull) or PR number (show)")
+p.set_defaults(func=lambda a: _locked(_store, a) if a.action in ("import", "pull", "index") else _store(a))

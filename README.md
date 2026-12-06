@@ -92,6 +92,23 @@ the same area), PRs built on other PRs are kept together, and your own recorded 
 demand. It prints a suggested mix, the duplicates it kept one of, and the conflicts the agent would
 resolve. `hxlab mixes --apply` writes the mix into channel `mine`; `--on next` mixes on top of a channel.
 
+## Resolution store
+
+Every conflict resolution and build fix the agent makes is kept the moment it is accepted, as a commit
+under `refs/resolutions/<pr>/<id>` in hxlab's clone, with its explanation and cost. When the same PR
+head conflicts again, even after upstream moved or the stack order changed, hxlab first merges the
+earlier resolution onto the new stack with git's 3-way merge (no agent call); only if that conflicts
+does it ask the agent, showing it the earlier resolution to adapt. Replays get the same checks as new
+resolutions (size cap, sensitive paths, the build). A resolution made for an older PR head is never
+replayed, only shown as a hint.
+
+- `hxlab store`: how many resolutions are recorded and what they cost.
+- `hxlab store show <pr>`: a PR's resolutions with explanations and diffs.
+- `hxlab store import`: record resolutions left by runs from before the store existed.
+- `hxlab store push <remote>` / `hxlab store pull <remote>`: share through any Helix fork. Push
+  publishes `refs/resolutions/*` and a readable index (README, per-resolution `meta.toml`,
+  `resolution.diff`, `rationale.md`, and the rerere records) as the fork's `main` branch.
+
 ## Privacy
 
 Everything stays on this machine, in `~/.local/state/hxlab/log/YYYY-MM.jsonl`. `HXLAB_LOG` sets the level:
