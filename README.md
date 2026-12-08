@@ -5,7 +5,7 @@ build **channels**, builds them with a small logging probe, and lets you switch 
 daily-drive them. It is an experiment in what an AI integrator can do that `linux-next`'s single human
 integrator could not — and every line the agent writes is logged.
 
-Design: `docs/superpowers/specs/2026-12-05-hxlab-design.md`. The survey it grew out of:
+Design: `docs/specs/2026-12-05-hxlab-design.md`. The survey it grew out of:
 `data/survey-2026-12-05/`.
 
 ## Install

@@ -1,3 +1,12 @@
+---
+kind: spec
+status: done
+created: 2026-12-06
+verified: 
+by: migrated
+migrated-from: docs/superpowers/specs/2026-12-06-resolution-store-design.md
+---
+
 # Resolution store: keep, reuse and share agent work
 
 ## Why

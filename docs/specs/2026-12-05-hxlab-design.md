@@ -1,3 +1,12 @@
+---
+kind: spec
+status: done
+created: 2026-12-05
+verified: 
+by: migrated
+migrated-from: docs/superpowers/specs/2026-12-05-hxlab-design.md
+---
+
 # hxlab — design
 
 Date: 2026-12-05. Status: approved direction (option A, local proof of concept); details below marked

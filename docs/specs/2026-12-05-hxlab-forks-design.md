@@ -1,3 +1,12 @@
+---
+kind: spec
+status: done
+created: 2026-12-05
+verified: 
+by: migrated
+migrated-from: docs/superpowers/specs/2026-12-05-hxlab-forks-design.md
+---
+
 # hxlab — forks, fork features, and mixes (design addendum)
 
 Date: 2026-12-05. Approved direction from Severin: include popular forks; split big forks into features
