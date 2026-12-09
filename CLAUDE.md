@@ -10,6 +10,4 @@ Current (decisions in force, and specs, plans and handoffs in flight):
 - spec `docs/specs/2026-12-06-resolution-store-design.md`: Resolution store: keep, reuse and share agent work (active, verified 2026-12-09)
 - plan `docs/plans/2026-12-05-hxlab-poc.md`: hxlab proof of concept — Implementation Plan (active, verified 2026-12-09)
 
-Open follow-ups: 1 in `docs/followups.md`.
-
 <!-- adt-notes:end -->
