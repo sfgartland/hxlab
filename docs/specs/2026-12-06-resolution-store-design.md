@@ -1,8 +1,8 @@
 ---
 kind: spec
-status: done
+status: active
 created: 2026-12-06
-verified: 
+verified: 2026-12-09
 by: migrated
 migrated-from: docs/superpowers/specs/2026-12-06-resolution-store-design.md
 ---

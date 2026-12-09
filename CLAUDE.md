@@ -3,7 +3,12 @@
 
 Specs `docs/specs/`, plans `docs/plans/`, decisions `docs/decisions/`, notes `docs/notes/`, handoffs `docs/handoffs/`, follow-ups `docs/followups.md` (these homes replace other skills' default paths). Only the notes listed here (status draft or active) describe the present; every other note is history and is never carried out. Where a note and the code disagree, the code wins: fix or flag the note in the same commit. `adt-notes` makes, updates and checks them (skill `notes`).
 
-Nothing current.
+Current (decisions in force, and specs, plans and handoffs in flight):
+
+- spec `docs/specs/2026-12-05-hxlab-design.md`: hxlab — design (active, verified 2026-12-09)
+- spec `docs/specs/2026-12-05-hxlab-forks-design.md`: hxlab — forks, fork features, and mixes (design addendum) (active, verified 2026-12-09)
+- spec `docs/specs/2026-12-06-resolution-store-design.md`: Resolution store: keep, reuse and share agent work (active, verified 2026-12-09)
+- plan `docs/plans/2026-12-05-hxlab-poc.md`: hxlab proof of concept — Implementation Plan (active, verified 2026-12-09)
 
 Open follow-ups: 1 in `docs/followups.md`.
 

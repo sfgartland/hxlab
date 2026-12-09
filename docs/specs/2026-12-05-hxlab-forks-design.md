@@ -1,8 +1,8 @@
 ---
 kind: spec
-status: done
+status: active
 created: 2026-12-05
-verified: 
+verified: 2026-12-09
 by: migrated
 migrated-from: docs/superpowers/specs/2026-12-05-hxlab-forks-design.md
 ---
