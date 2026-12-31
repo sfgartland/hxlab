@@ -3,6 +3,7 @@ name = "hxlab"
 version = "0.1.0"
 description = "Local agent loop that stacks Helix pull requests into build channels"
 requires-python = ">=3.11"
+license = { text = "MIT" }
 dependencies = []
 
 [project.scripts]

@@ -115,3 +115,8 @@ Everything stays on this machine, in `~/.local/state/hxlab/log/YYYY-MM.jsonl`. `
 `off`, `crashes`, or `usage` (the shim's default; the binary alone defaults to `crashes`). Recorded:
 session start and end, crashes with backtrace, how often each command is used, abnormal exits, your
 feedback notes. Never file contents or paths. `hxlab log` shows all of it.
+
+## Licence
+
+MIT, see `LICENSE`. It covers hxlab itself. The survey in `data/` quotes pull requests and reviews from Helix's GitHub page; those
+texts belong to their authors, and Helix has its own licence (MPL-2.0).
