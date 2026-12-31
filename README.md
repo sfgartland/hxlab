@@ -11,9 +11,9 @@ Design: `docs/specs/2026-12-05-hxlab-design.md`. The survey it grew out of:
 ## Install
 
 ```sh
-uv tool install -e ~/programing_linux/hxlab
-hxlab sync --reference ~/programing_linux/helix   # own clone, borrows objects from your checkout
-hxlab grammars ~/programing_linux/helix/runtime/grammars   # share compiled grammars (hard links)
+git clone https://github.com/sfgartland/hxlab && uv tool install -e ./hxlab
+hxlab sync --reference ~/src/helix   # own clone, borrows objects from your checkout
+hxlab grammars ~/src/helix/runtime/grammars   # share compiled grammars (hard links)
 hxlab up fixes next
 hxlab use next
 ```
